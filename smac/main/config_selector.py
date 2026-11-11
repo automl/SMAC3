@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Iterator
 
 import copy
+import time
 
 import numpy as np
 from ConfigSpace import Configuration
@@ -15,6 +16,7 @@ from smac.acquisition.maximizer.abstract_acquisition_maximizer import (
 )
 from smac.callback.callback import Callback
 from smac.initial_design import AbstractInitialDesign
+from smac.main.exceptions import ConfigurationSpaceExhaustedException
 from smac.model.abstract_model import AbstractModel
 from smac.random_design.abstract_random_design import AbstractRandomDesign
 from smac.runhistory.encoder.abstract_encoder import AbstractRunHistoryEncoder
@@ -35,9 +37,16 @@ class ConfigSelector:
 
     Parameters
     ----------
-    retrain_after : int, defaults to 8
+    retrain_after : int | None, defaults to 8
         How many configurations should be returned before the surrogate model is retrained.
-    retries : int, defaults to 8
+    retrain_wallclock_ratio: float | None, default to None
+        How much time of the total elapsed wallclock time should be spend on retraining the surrogate model
+        and the acquisition function look. Example ratio of 0.1 would result in that only 10% of the wallclock time is
+        spend on retraining.
+    min_configurations: int, defaults to 1
+        The minimum number of configurations that need to yield before retraining can occur. Should be lower or equal to
+        retrain_after.
+    max_new_config_tries : int, defaults to 8
         How often to retry receiving a new configuration before giving up.
     min_trials: int, defaults to 1
         How many samples are required to train the surrogate model. If budgets are involved,
@@ -50,8 +59,10 @@ class ConfigSelector:
         self,
         scenario: Scenario,
         *,
-        retrain_after: int = 8,
-        retries: int = 16,
+        retrain_after: int | None = 8,
+        retrain_wallclock_ratio: float | None = None,
+        min_configurations: int = 1,
+        max_new_config_tries: int = 16,
         min_trials: int = 1,
     ) -> None:
         # Those are the configs sampled from the passed initial design
@@ -70,6 +81,8 @@ class ConfigSelector:
 
         # And other variables
         self._retrain_after = retrain_after
+        self._retrain_wallclock_ratio = retrain_wallclock_ratio
+        self._min_configurations = min_configurations
         self._previous_entries = -1
         self._predict_x_best = True
         self._min_trials = min_trials
@@ -77,10 +90,22 @@ class ConfigSelector:
 
         # How often to retry receiving a new configuration
         # (counter increases if the received config was already returned before)
-        self._retries = retries
+        self._max_new_config_tries = max_new_config_tries
+        self._counter = 0
+
+        self._wallclock_start_time: float = time.time()
+        self._acquisition_training_times: list[float] = []
 
         # Processed configurations should be stored here; this is important to not return the same configuration twice
         self._processed_configs: list[Configuration] = []
+
+        # Check if there is at least one retrain condition
+        if self._retrain_after is None and self._retrain_wallclock_ratio is None:
+            raise ValueError("No retrain condition specified!")
+
+        if self._retrain_after is not None:
+            if self._retrain_after < self._min_configurations:
+                raise ValueError("retrain_after should be higher or equal to min_configurations")
 
     def _set_components(
         self,
@@ -102,8 +127,9 @@ class ConfigSelector:
         self._callbacks = callbacks if callbacks is not None else []
 
         self._initial_design_configs = initial_design.select_configurations()
-        if len(self._initial_design_configs) == 0:
-            raise RuntimeError("SMAC needs initial configurations to work.")
+        if not isinstance(self._initial_design_configs, Iterator) and len(self._initial_design_configs) == 0:
+            # raise RuntimeError("SMAC needs initial configurations to work.")
+            logger.warning("No initial configurations were sampled.")
 
     @property
     def meta(self) -> dict[str, Any]:
@@ -111,7 +137,9 @@ class ConfigSelector:
         return {
             "name": self.__class__.__name__,
             "retrain_after": self._retrain_after,
-            "retries": self._retries,
+            "retrain_wallclock_ratio": self._retrain_wallclock_ratio,
+            "min_configurations": self._min_configurations,
+            "max_new_config_tries": self._max_new_config_tries,
             "min_trials": self._min_trials,
         }
 
@@ -126,7 +154,7 @@ class ConfigSelector:
         Note
         ----
         When SMAC continues a run, processed configurations from the runhistory are ignored. For example, if the
-        intitial design configurations already have been processed, they are ignored here. After the run is
+        initial design configurations already have been processed, they are ignored here. After the run is
         continued, however, the surrogate model is trained based on the runhistory in all cases.
 
         Returns
@@ -144,13 +172,29 @@ class ConfigSelector:
         self._processed_configs = self._runhistory.get_configs()
 
         # We add more retries because there could be a case in which the processed configs are sampled again
-        self._retries += len(self._processed_configs)
+        self._max_new_config_tries += len(self._processed_configs)
 
         logger.debug("Search for the next configuration...")
         self._call_callbacks_on_start()
 
+        # Configurations that are already in the runhistory at this point can be related
+        # to the initial design's own configurations in different ways depending on the warmstart mode.
+        initial_design_configs = self._initial_design_configs
+        n_warmstarted = len(self._processed_configs)
+
+        if n_warmstarted > 0:
+            mode = self._scenario.initial_design_warmstart_mode
+            if mode == "reduce_budget":
+                # The already-evaluated configs count against the initial design's budget: we only
+                # propose as many (still missing) configs as are needed to reach the original budget.
+                initial_design_configs = initial_design_configs[n_warmstarted:]
+            elif mode == "replace":
+                # The already-evaluated configs *are* the complete initial design.
+                initial_design_configs = []
+            # "additional" (default): the initial design is not affected at all.
+
         # First: We return the initial configurations
-        for config in self._initial_design_configs:
+        for config in initial_design_configs:
             if config not in self._processed_configs:
                 self._processed_configs.append(config)
                 self._call_callbacks_on_end(config)
@@ -186,6 +230,7 @@ class ConfigSelector:
                 continue
 
             # Check if X/Y differs from the last run, otherwise use cached results
+            train_start_time = time.time()
             if self._previous_entries != Y.shape[0]:
                 self._model.train(X, Y)
 
@@ -204,6 +249,9 @@ class ConfigSelector:
                     incumbent_array=x_best_array,
                     num_data=len(self._get_evaluated_configs()),
                     X=X_configurations,
+                    incumbents=self._runhistory.incumbents,
+                    runhistory=self._runhistory,
+                    runhistory_encoder=self._runhistory_encoder,
                 )
 
             # We want to cache how many entries we used because if we have the same number of entries
@@ -213,33 +261,95 @@ class ConfigSelector:
             # Now we maximize the acquisition function
             challengers = self._acquisition_maximizer.maximize(
                 previous_configs,
+                # n_points=self._retrain_after, #TODO MERGE check
                 random_design=self._random_design,
+                n_evaluated_trials=self._runhistory.finished,
             )
 
-            counter = 0
+            if self._retrain_wallclock_ratio is not None:
+                # TODO: CB: What does this actually do? Delete/clear the iterator?
+                #  --> JG: To easily measure the time needed to perform maximise, difficult otherwise due to yield
+                len(list(challengers))  # Forces actual computation of the acquisition function maximizer
+
+            self._acquisition_training_times.append(time.time() - train_start_time)
+
+            retrain = False
             failed_counter = 0
             for config in challengers:
                 if config not in self._processed_configs:
-                    counter += 1
+                    self._counter += 1
                     self._processed_configs.append(config)
                     self._call_callbacks_on_end(config)
                     yield config
-                    retrain = counter == self._retrain_after
+                    retrain = self._check_for_retrain()
                     self._call_callbacks_on_start()
 
                     # We break to enforce a new iteration of the while loop (i.e. we retrain the surrogate model)
                     if retrain:
-                        logger.debug(
-                            f"Yielded {counter} configurations. Start new iteration and retrain surrogate model."
-                        )
+                        self._counter = 0
                         break
                 else:
                     failed_counter += 1
 
                     # We exit the loop if we have tried to add the same configuration too often
-                    if failed_counter == self._retries:
-                        logger.warning(f"Could not return a new configuration after {self._retries} retries." "")
-                        return
+                    if failed_counter == self._max_new_config_tries:
+                        logger.warning(f"Could not return a new configuration after {failed_counter} retries.")
+                        break
+
+            # if we don't have enough configurations, we want to sample random configurations
+            if not retrain:
+                logger.warning(
+                    "Did not find enough configurations from the acquisition function. Sampling random configurations."
+                )
+                random_configs_retries = 0
+                while not retrain and random_configs_retries < self._max_new_config_tries:
+                    config = self._scenario.configspace.sample_configuration()
+                    if config not in self._processed_configs:
+                        self._counter += 1
+                        config.origin = "Random Search (max retries, no candidates)"
+                        self._processed_configs.append(config)
+                        self._call_callbacks_on_end(config)
+                        yield config
+                        retrain = self._check_for_retrain()
+                        self._call_callbacks_on_start()
+                    else:
+                        random_configs_retries += 1
+
+                    if random_configs_retries == self._max_new_config_tries:
+                        logger.warning(f"Could not return a new configuration after {random_configs_retries} retries.")
+                        raise ConfigurationSpaceExhaustedException()
+
+    def _check_for_retrain(self) -> bool:
+        if self._retrain_after is not None:
+            if self._counter >= self._retrain_after:
+                logger.debug(
+                    f"Yielded {self._counter} configurations. Start new iteration and retrain surrogate model."
+                )
+                return True
+
+        if self._retrain_wallclock_ratio is not None:
+            if self._counter < self._min_configurations:
+                # Force a minimum number of configurations to be yielded despite the ratio
+                return False
+
+            # Total elapsed wallcock time
+            elapsed_time = time.time() - self._wallclock_start_time
+
+            # Total time spend on getting configurations with the surrogate model
+            acquisition_training_time = sum(self._acquisition_training_times)
+
+            # Retrain when more time has been spend
+            if acquisition_training_time / elapsed_time < self._retrain_wallclock_ratio:
+                logger.debug(
+                    f"Less than {self._retrain_wallclock_ratio:.2%} "  # noqa: E231
+                    f"({acquisition_training_time / elapsed_time:.2f}) "  # noqa: E231
+                    f"of the elapsed wallclock time ({elapsed_time:.2f}s) has "  # noqa: E231
+                    "been spend on finding new configurations "
+                    f"with the surrogate model. Start new iteration and retrain surrogate model."
+                )
+                return True
+
+        return False
 
     def _call_callbacks_on_start(self) -> None:
         for callback in self._callbacks:
@@ -320,18 +430,13 @@ class ConfigSelector:
         """
         if self._predict_x_best:
             model = self._model
-            costs = list(
-                map(
-                    lambda x: (
-                        model.predict_marginalized(x.reshape((1, -1)))[0][0][0],  # type: ignore
-                        x,
-                    ),
-                    X,
-                )
-            )
-            costs = sorted(costs, key=lambda t: t[0])
-            x_best_array = costs[0][1]
-            best_observation = costs[0][0]
+            assert model is not None
+
+            means, _ = model.predict_marginalized(X)
+            costs = means[:, 0]
+            best_index = int(np.argmin(costs))
+            x_best_array = X[best_index]
+            best_observation = float(costs[best_index])
 
         # else:
         #    all_configs = self._runhistory.get_configs_per_budget(budget_subset=self._considered_budgets)
