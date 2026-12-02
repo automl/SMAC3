@@ -334,3 +334,41 @@ def test_lower_budget_states(runhistory, make_scenario, configspace_small, confi
     # receive the cost of 3
     X, Y = encoder.transform(budget_subset=[500])
     assert Y.tolist() == [[3.0]]
+
+
+@pytest.mark.parametrize(
+    "encoder_type",
+    [
+        RunHistoryEncoder,
+        RunHistoryScaledEncoder,
+        RunHistoryLogScaledEncoder,
+        RunHistorySqrtScaledEncoder,
+        RunHistoryInverseScaledEncoder,
+    ],
+)
+def test_transform_running_configs_keeps_statistics(
+    encoder_type, runhistory, make_scenario, configspace_small, configs
+):
+    """Running trials only carry a placeholder cost (MAXINT) and must not overwrite the statistics that are used
+    to scale the response values. Otherwise, the surrogate model is trained on NaNs."""
+    scenario = make_scenario(configspace_small)
+    encoder = encoder_type(scenario=scenario, considered_states=[StatusType.SUCCESS])
+    encoder.runhistory = runhistory
+
+    runhistory.add(config=configs[0], cost=1, time=1, status=StatusType.SUCCESS)
+    runhistory.add(config=configs[1], cost=5, time=1, status=StatusType.SUCCESS)
+    runhistory.add(config=configs[2], cost=0, time=0, status=StatusType.RUNNING)
+
+    _, Y_before = encoder.transform()
+    stats_before = (encoder._min_y.copy(), encoder._max_y.copy(), encoder._percentile.copy())
+
+    X_running = encoder.transform_running_configs()
+    assert X_running.shape[0] == 1
+
+    np.testing.assert_array_equal(encoder._min_y, stats_before[0])
+    np.testing.assert_array_equal(encoder._max_y, stats_before[1])
+    np.testing.assert_array_equal(encoder._percentile, stats_before[2])
+
+    values = encoder.transform_response_values(np.array([[1.0], [5.0]]))
+    assert np.isfinite(values).all()
+    np.testing.assert_array_equal(Y_before, encoder.transform()[1])

@@ -388,8 +388,9 @@ class AbstractRunHistoryEncoder:
         """
         logger.debug("Transforming Running Configurations into X format...")
         running_trials = self._get_running_trials(budget_subset)
-        # Y is not required for running configurations
-        X, _ = self._build_matrix(trials=running_trials, store_statistics=True)
+        # Y is not required for running configurations. Running trials only carry a placeholder cost (MAXINT), so
+        # they must not overwrite the statistics used to scale the response values.
+        X, _ = self._build_matrix(trials=running_trials, store_statistics=False)
         logger.debug("Converted %d running observations." % (X.shape[0]))
         return X
 

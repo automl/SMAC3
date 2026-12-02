@@ -422,8 +422,9 @@ class ConfigSelector:
                 # If our batch size is 1, then no running configuration should exist, we could then skip this part.
                 # Therefore, there is no need to check the number of workers in this case
 
-                X_running = self._runhistory_encoder.transform_running_configs(budget_subset=[b])
-                if self._batch_sampling_estimation_strategy != "no_estimate":
+                # q_ei does not estimate costs, the running configurations are passed to the acquisition function
+                if self._batch_sampling_estimation_strategy not in ("no_estimate", "q_ei"):
+                    X_running = self._runhistory_encoder.transform_running_configs(budget_subset=[b])
                     Y_estimated = self.estimate_running_config_costs(
                         X_running, Y, self._batch_sampling_estimation_strategy
                     )
