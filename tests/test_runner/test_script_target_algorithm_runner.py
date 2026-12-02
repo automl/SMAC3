@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 from ConfigSpace import ConfigurationSpace
@@ -11,8 +14,16 @@ def configspace():
     return ConfigurationSpace({"x0": (0, 1000)}, seed=0)
 
 
+def _script_fixture(name):
+    if sys.platform == "win32":
+        executable = Path(sys.executable).name
+        return f"{executable} tests/test_runner/files/python.py --case={name}"
+    extension = ".py" if name == "python" else ".sh"
+    return f"tests/test_runner/files/{name}{extension}"
+
+
 def test_success(configspace, make_scenario):
-    script = "tests/test_runner/files/success.sh"
+    script = _script_fixture("success")
     scenario = make_scenario(configspace, use_instances=True)
     runner = TargetFunctionScriptRunner(script, scenario, required_arguments=["seed", "instance"])
 
@@ -25,7 +36,7 @@ def test_success(configspace, make_scenario):
 
 
 def test_success_multi_objective(configspace, make_scenario):
-    script = "tests/test_runner/files/success_multi_objective.sh"
+    script = _script_fixture("success_multi_objective")
     scenario = make_scenario(configspace, use_instances=True, use_multi_objective=True)
     runner = TargetFunctionScriptRunner(script, scenario, required_arguments=["seed", "instance"])
 
@@ -38,7 +49,7 @@ def test_success_multi_objective(configspace, make_scenario):
 
 
 def test_exit(configspace, make_scenario):
-    script = "tests/test_runner/files/exit.sh"
+    script = _script_fixture("exit")
     scenario = make_scenario(configspace, use_instances=True)
     runner = TargetFunctionScriptRunner(script, scenario, required_arguments=["seed", "instance"])
 
@@ -50,7 +61,7 @@ def test_exit(configspace, make_scenario):
 
 
 def test_crashed(configspace, make_scenario):
-    script = "tests/test_runner/files/crashed.sh"
+    script = _script_fixture("crashed")
     scenario = make_scenario(configspace, use_instances=True)
     runner = TargetFunctionScriptRunner(script, scenario, required_arguments=["seed", "instance"])
 
@@ -62,7 +73,7 @@ def test_crashed(configspace, make_scenario):
 
 
 def test_python(configspace, make_scenario):
-    script = "tests/test_runner/files/python.py"
+    script = _script_fixture("python")
     scenario = make_scenario(configspace, use_instances=True)
     runner = TargetFunctionScriptRunner(script, scenario, required_arguments=["seed", "instance"])
 
