@@ -161,7 +161,7 @@ jobs:
     - name: Create sdist
       id: sdist
       run: |
-        python -m pip install --upgrade pip
+        python -m pip install --upgrade pip setuptools
         python setup.py sdist
         echo "${{env.package-name}}"
         echo "sdist_name=$(ls -t dist/${{ env.package-name }}-*.tar.gz | head -n 1)" >> $GITHUB_ENV
