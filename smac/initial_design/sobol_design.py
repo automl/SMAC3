@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import logging
 import warnings
 
 from ConfigSpace.configuration_space import Configuration
@@ -13,6 +14,8 @@ from smac.utils.configspace import transform_continuous_designs
 
 __copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
+
+logger = logging.getLogger(__name__)
 
 
 class SobolInitialDesign(AbstractInitialDesign):
@@ -40,8 +43,31 @@ class SobolInitialDesign(AbstractInitialDesign):
         dim = len(params) - constants
         sobol_gen = Sobol(d=dim, scramble=True, seed=self._rng.randint(low=0, high=10000000))
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            sobol = sobol_gen.random(self._n_configs)
+        configs: list[Configuration] = []
+        batch_size = max(16, self._n_configs)
+        max_attempts = self._n_configs * 200
 
-        return transform_continuous_designs(design=sobol, origin="Initial Design: Sobol", configspace=self._configspace)
+        attempts = 0
+        while len(configs) < self._n_configs and attempts < max_attempts:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                sobol = sobol_gen.random(batch_size)
+
+            candidates = transform_continuous_designs(
+                design=sobol, origin="Initial Design: Sobol", configspace=self._configspace
+            )
+            for cfg in candidates:
+                if cfg not in configs:
+                    configs.append(cfg)
+                if len(configs) >= self._n_configs:
+                    break
+            attempts += batch_size
+
+        if len(configs) < self._n_configs:
+            logger.warning(
+                f"SobolInitialDesign: only {len(configs)} of {self._n_configs} configurations could be found "
+                f"after {attempts} attempts. The configuration space may contain forbidden clauses that "
+                "make it nearly or fully unsatisfiable. Consider using RandomInitialDesign as a fallback."
+            )
+
+        return configs[: self._n_configs]
