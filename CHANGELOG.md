@@ -36,6 +36,10 @@
 - An example for the cost-aware Bayesian optimization feature
 
 ## Bugfixes
+- Fix configurations being counted twice when their values carry numpy scalars: `Configuration`
+  hashes its `repr` but compares by value, so an equal configuration produced by
+  `sample_configuration` hashed differently from one built with built-in types. The runhistory
+  now normalises configuration values before every lookup (#1241)
 - Resource limits (`trial_walltime_limit`, `trial_memory_limit`) now also work with user-provided dask clients
   whose workers are started by a nanny. Previously every trial crashed silently, because pynisher cannot start its
   child process in a daemonic worker; SMAC now clears the daemon flag of the worker process before running such a
