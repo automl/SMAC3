@@ -413,6 +413,11 @@ class SMBO:
         if self.budget_exhausted:
             self._finished = True
 
+        if isinstance(self._runner, DaskParallelRunner):
+            logger.debug("Closing the Dask runner.")
+            time.sleep(0.1)  # Give workers time to finish, avoids heartbeat errors
+            self._runner.close()
+
         if self._scenario.count_objectives() == 1:
             return self.intensifier.get_incumbent()
         else:
