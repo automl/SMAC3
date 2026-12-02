@@ -6,6 +6,8 @@ from smac import (
     author,
     author_email,
     description,
+    maintainer,
+    maintainer_email,
     package_name,
     project_urls,
     url,
@@ -26,6 +28,12 @@ extras_require = {
     ],
     "mosmac": [
         "pymoo"
+    ],
+    "hpi": [
+        "hypershap>=0.0.6"
+    ],
+    "wandb": [
+        "wandb>=0.24.0",
     ],
     "dev": [
         "setuptools",
@@ -65,6 +73,8 @@ setuptools.setup(
     name=package_name,
     author=author,
     author_email=author_email,
+    maintainer=maintainer,
+    maintainer_email=maintainer_email,
     description=description,
     long_description=read_file(os.path.join(HERE, "README.md")),
     long_description_content_type="text/markdown",
@@ -74,7 +84,7 @@ setuptools.setup(
     version=version,
     packages=setuptools.find_packages(exclude=["tests"]),
     include_package_data=True,
-    python_requires=">=3.8",
+    python_requires=">=3.10",
     install_requires=[
         "numpy",
         "scipy>=1.9.2",
@@ -93,8 +103,6 @@ setuptools.setup(
     test_suite="pytest",
     platforms=["Linux"],
     classifiers=[
-        "Programming Language :: Python :: 3.8",
-        "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
         "Natural Language :: English",
         "Intended Audience :: Developers",

@@ -12,7 +12,7 @@ from smac.runhistory.runhistory import RunHistory, TrialKey
 from smac.runner.abstract_runner import StatusType
 from smac.utils.cost_transformer import CostTransformer
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -273,6 +273,26 @@ def test_multiple_budgets(runhistory, config1, compute_cost):
     assert compute_cost(runhistory, config1) == 20
     raw_costs = runhistory.get_costs(config1, highest_observed_budget_only=False)
     assert CostTransformer.min(raw_costs) == 10
+
+
+def test_budget_equal_to_seed(runhistory, config1):
+    runhistory.add(config=config1, cost=10, seed=3, budget=1)
+    runhistory.add(config=config1, cost=30, seed=3, budget=3)
+
+    assert len(runhistory) == 2
+    trials = runhistory.get_trials(config1, highest_observed_budget_only=False)
+    assert [trial.budget for trial in trials] == [1.0, 3.0]
+    assert runhistory.get_costs(config1) == [30.0]
+
+
+def test_overwrite_does_not_duplicate_budget(config1):
+    runhistory = RunHistory(overwrite_existing_trials=True)
+    runhistory.add(config=config1, cost=10, seed=7, budget=1)
+    runhistory.add(config=config1, cost=20, seed=7, budget=1)
+
+    assert len(runhistory) == 1
+    assert len(runhistory.get_trials(config1, highest_observed_budget_only=False)) == 1
+    assert runhistory.get_costs(config1, highest_observed_budget_only=False) == [20.0]
 
 
 def test_get_configs_per_budget(runhistory, config1, config2, config3):

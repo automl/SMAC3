@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Iterator
+
 from collections import defaultdict
 
 import numpy as np
@@ -11,7 +13,7 @@ from smac.runhistory import StatusType, TrialInfo, TrialValue
 from smac.utils.cost_transformer import CostTransformer
 from smac.utils.logging import get_logger
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 logger = get_logger(__name__)
@@ -76,6 +78,10 @@ class InitialDesignDiagnosticsCallback(Callback):
         """Remembers which configurations belong to the initial design."""
         config_selector = smbo.intensifier._config_selector
         assert config_selector is not None
+        if isinstance(config_selector._initial_design_configs, Iterator):
+            self._expected_configs = []
+            return
+
         self._expected_configs = list(config_selector._initial_design_configs)
 
     def on_tell_end(self, smbo: SMBO, info: TrialInfo, value: TrialValue) -> bool | None:

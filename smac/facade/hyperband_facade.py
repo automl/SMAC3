@@ -4,7 +4,7 @@ from smac.facade.random_facade import RandomFacade
 from smac.intensifier.hyperband import Hyperband
 from smac.scenario import Scenario
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -44,7 +44,7 @@ class HyperbandFacade(RandomFacade):
             * None: No shuffling at all and use the instance-seed order provided by the user.
             * "shuffle_once": Shuffle the instance-seed keys once and use the same order across all runs.
             * "shuffle": Shuffle the instance-seed keys for each bracket individually.
-        incumbent_selection : str, defaults to "any_budget"
+        incumbent_selection : str, defaults to "highest_observed_budget"
             How to select the incumbent when using budgets. Can be set to:
             * "any_budget": Incumbent is the best on any budget i.e., best performance regardless of budget.
             * "highest_observed_budget": Incumbent is the best in the highest budget run so far.

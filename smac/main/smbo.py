@@ -28,7 +28,7 @@ from smac.utils.data_structures import recursively_compare_dicts
 from smac.utils.logging import get_logger
 from smac.utils.numpyencoder import NumpyEncoder
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -99,6 +99,9 @@ class SMBO:
         # Set walltime used method for intensifier
         self._intensifier.used_walltime = lambda: self.used_walltime  # type: ignore
 
+        # Whether a previous optimization was successfully restored.
+        self._is_resumed = False
+
         # We initialize the state based on previous data.
         # If no previous data is found then we take care of the initial design.
         self._initialize_state()
@@ -155,6 +158,11 @@ class SMBO:
     def used_target_function_cputime(self) -> float:
         """Returns how much time the target function spend on the hardware so far."""
         return self._used_target_function_cputime
+
+    @property
+    def is_resumed(self) -> bool:
+        """Whether the optimizer restored a previous optimization."""
+        return self._is_resumed
 
     def ask(self) -> TrialInfo:
         """Asks the intensifier for the next trial.
@@ -238,6 +246,24 @@ class SMBO:
 
         if self._intensifier.uses_budgets and info.budget is None:
             raise ValueError("Passed budget is None but intensifier requires budgets.")
+
+        if self._intensifier.uses_seeds and info.seed is None:
+            raise ValueError(
+                "Passed seed is None but intensifier requires seeds. Please pass the "
+                "TrialInfo returned by `ask()` "
+                "to `tell()` (or at least use the same seed), "
+                "otherwise the trial can not be matched by the intensifier."
+            )
+
+        # A trial with a seed unknown to the intensifier is added to the runhistory but never matched by the
+        # intensifier (e.g., Successive Halving/Hyperband would wait for the trials with the expected seed forever)
+        used_seeds = self._intensifier.used_seeds
+        if self._intensifier.uses_seeds and used_seeds is not None and info.seed not in used_seeds:
+            logger.warning(
+                f"Passed seed {info.seed} is not used by the intensifier (used seeds: {used_seeds}). The trial is "
+                "added to the runhistory but might not be considered by the intensifier. Please pass the TrialInfo "
+                "returned by `ask()` to `tell()` (or at least use the same seed)."
+            )
 
         self._runhistory.add(
             config=info.config,
@@ -532,6 +558,7 @@ class SMBO:
         # The SMBO object recognizes that stats (based on runhistory) is not empty and hence does not the run initial
         # design anymore.
         # Since the runhistory is already updated, the model uses previous data directly.
+        self._is_resumed = False
 
         if not self._overwrite:
             old_output_directory = self._scenario.output_directory
@@ -549,6 +576,8 @@ class SMBO:
                     if self._runhistory.submitted <= 1 and self._runhistory.finished == 0:
                         logger.info("Since the previous run was not successful, SMAC will start from scratch again.")
                         self.reset()
+                    else:
+                        self._is_resumed = True
                 else:
                     # Here, we run into different scenarios
                     diff = recursively_compare_dicts(

@@ -24,7 +24,7 @@ from smac.runhistory.runhistory import RunHistory
 from smac.scenario import Scenario
 from smac.utils.logging import get_logger
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -127,7 +127,7 @@ class ConfigSelector:
         self._callbacks = callbacks if callbacks is not None else []
 
         self._initial_design_configs = initial_design.select_configurations()
-        if len(self._initial_design_configs) == 0:
+        if not isinstance(self._initial_design_configs, Iterator) and len(self._initial_design_configs) == 0:
             # raise RuntimeError("SMAC needs initial configurations to work.")
             logger.warning("No initial configurations were sampled.")
 
@@ -263,6 +263,7 @@ class ConfigSelector:
                 previous_configs,
                 # n_points=self._retrain_after, #TODO MERGE check
                 random_design=self._random_design,
+                n_evaluated_trials=self._runhistory.finished,
             )
 
             if self._retrain_wallclock_ratio is not None:
