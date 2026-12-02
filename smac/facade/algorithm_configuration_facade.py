@@ -16,7 +16,7 @@ from smac.runhistory.encoder.encoder import RunHistoryEncoder
 from smac.scenario import Scenario
 from smac.utils.logging import get_logger
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -104,7 +104,7 @@ class AlgorithmConfigurationFacade(AbstractFacade):
 
         Parameters
         ----------
-        max_config_calls : int, defaults to 3
+        max_config_calls : int, defaults to 2000
             Maximum number of configuration evaluations. Basically, how many instance-seed keys should be evaluated at
             maximum for a configuration.
         max_incumbents : int, defaults to 10

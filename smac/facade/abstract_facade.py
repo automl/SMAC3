@@ -43,7 +43,7 @@ from smac.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -86,6 +86,8 @@ class AbstractFacade:
     multi_objective_algorithm : AbstractMultiObjectiveAlgorithm | None, defaults to None
         In case of multiple objectives, the objectives need to be interpreted so that an optimization is possible.
         The multi-objective algorithm takes care of that.
+    runhistory : RunHistory | None, defaults to None
+        The runhistory to store the trials. If None, a new runhistory is created.
     runhistory_encoder : RunHistoryEncoder | None, defaults to None
         Based on the runhistory, the surrogate model is trained. However, the data first needs to be encoded, which
         is done by the runhistory encoder. For example, inactive hyperparameters need to be encoded or cost values
@@ -130,6 +132,7 @@ class AbstractFacade:
         multi_objective_algorithm: AbstractMultiObjectiveAlgorithm | None = None,
         runhistory_encoder: AbstractRunHistoryEncoder | None = None,
         config_selector: ConfigSelector | None = None,
+        runhistory: RunHistory | None = None,
         logging_level: int | Path | Literal[False] | None = None,
         warn_mode: str = "warn_always",
         callbacks: list[Callback] | None = None,
@@ -175,8 +178,9 @@ class AbstractFacade:
             config_selector = self.get_config_selector(scenario)
 
         # Initialize empty stats and runhistory object
-        n_objectives = len(scenario.objectives) if isinstance(scenario.objectives, list) else -1
-        runhistory = RunHistory(multi_objective_algorithm=multi_objective_algorithm, n_objectives=n_objectives)
+        if runhistory is None:
+            n_objectives = len(scenario.objectives) if isinstance(scenario.objectives, list) else -1
+            runhistory = RunHistory(multi_objective_algorithm=multi_objective_algorithm, n_objectives=n_objectives)
 
         # Set the seed for configuration space
         scenario.configspace.seed(scenario.seed)
@@ -217,6 +221,10 @@ class AbstractFacade:
                 target_function=target_function,
                 required_arguments=self._get_signature_arguments(),
             )
+
+        # Runners may require that certain callbacks exist
+        if isinstance(runner, AbstractRunner):
+            callbacks.extend(runner.get_additional_callbacks(callbacks))
 
         # In case of multiple jobs, we need to wrap the runner again using DaskParallelRunner
         if ((n_workers := scenario.n_workers) > 1 or dask_client is not None) and runner is not None:
@@ -259,6 +267,9 @@ class AbstractFacade:
         # Additionally, we register the runhistory callback from the intensifier to efficiently update our incumbent
         # every time new information are available
         self._optimizer.register_callback(self._intensifier.get_callback(), index=0)
+
+        for callback in callbacks:
+            callback.on_init(self._optimizer)
 
     @property
     def scenario(self) -> Scenario:
