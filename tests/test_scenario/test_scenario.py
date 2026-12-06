@@ -78,7 +78,7 @@ def test_comparison(scenario1: Scenario, scenario2: Scenario, scenario3: Scenari
 
 
 def test_directory(scenario3: Scenario) -> None:
-    assert str(scenario3.output_directory) == "smac3_output_test/test_scenario/5"
+    assert scenario3.output_directory == Path("smac3_output_test") / "test_scenario" / "5"
 
 
 def test_frozen(scenario1: Scenario) -> None:
