@@ -34,7 +34,6 @@ except PackageNotFoundError:
     version = "unknown"
 
 
-
 try:
     from smac.callback.callback import Callback
     from smac.facade import (
