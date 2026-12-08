@@ -13,7 +13,7 @@ from smac.runhistory import StatusType, TrialInfo, TrialValue
 from smac.runner.abstract_runner import AbstractRunner
 from smac.utils.logging import get_logger
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -201,7 +201,13 @@ class DaskParallelRunner(AbstractRunner):
         # Move the done run from the worker to the results queue
         done = [trial for trial in self._pending_trials if trial.done()]
         for trial in done:
-            self._results_queue.append(trial.result())
+            trial_info, trial_value = trial.result()
+
+            # Restore the original configuration space after Dask serialization.
+            if isinstance(trial_info.config, Configuration):
+                trial_info.config.config_space = self._scenario.configspace
+
+            self._results_queue.append((trial_info, trial_value))
             self._pending_trials.remove(trial)
 
     def __del__(self) -> None:

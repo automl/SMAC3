@@ -5,7 +5,7 @@ from ConfigSpace import Configuration
 import smac
 from smac.runhistory import TrialInfo, TrialValue
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 
@@ -13,6 +13,10 @@ class Callback:
     """Callback interface with several methods that are called at different stages of the optimization process."""
 
     def __init__(self) -> None:
+        pass
+
+    def on_init(self, smbo: smac.main.smbo.SMBO) -> None:
+        """Called inside the facade after SMBO initialization and callback registration."""
         pass
 
     def on_start(self, smbo: smac.main.smbo.SMBO) -> None:

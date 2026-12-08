@@ -26,7 +26,7 @@ from smac.utils.configspace import (
 )
 from smac.utils.logging import get_logger
 
-__copyright__ = "Copyright 2025, Leibniz University Hanover, Institute of AI"
+__copyright__ = "Copyright 2026, Leibniz University Hanover, Institute of AI"
 __license__ = "3-clause BSD"
 
 logger = get_logger(__name__)
@@ -486,7 +486,13 @@ class LocalSearch(AbstractAcquisitionMaximizer):
                             n = next(neighborhood_iterator)
 
                             # Find out in what hyperparameter neighbor differs from candidate.
-                            diff = n.get_array() != candidates[i].get_array()
+                            old_array = candidates[i].get_array()
+                            new_array = n.get_array()
+
+                            # Ignore dimensions that are inactive in both configurations.
+                            both_inactive = np.isnan(old_array) & np.isnan(new_array)
+
+                            diff = (old_array != new_array) & ~both_inactive
                             changed_hp_idx = np.flatnonzero(diff)
                             if len(changed_hp_idx) != 1:
                                 continue
