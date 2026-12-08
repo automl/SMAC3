@@ -24,7 +24,14 @@ project_urls = {
 copyright_year = "2026"
 copyright_holder = "Leibniz University Hanover, Institute of AI"
 copyright = f"Copyright {copyright_year}, {copyright_holder}"
-version = "2.4.1"
+
+try:
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as _get_version
+
+    version = _get_version(package_name)
+except PackageNotFoundError:
+    version = "unknown"
 
 
 try:
