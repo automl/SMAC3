@@ -1,3 +1,5 @@
+import pytest
+
 from smac.runhistory import RunHistory
 from smac.runhistory.dataclasses import InstanceSeedBudgetKey
 from smac.utils.pareto_front import calculate_pareto_front, sort_by_crowding_distance
@@ -21,6 +23,29 @@ def test_pareto_front(configspace_small):
     # Calculate pareto front
     configs = calculate_pareto_front(rh, configs[:4], config_instance_seed_budget_keys[:4])
     assert len(configs) == 2
+
+
+@pytest.mark.parametrize(
+    "first_cost, second_cost, expected",
+    [
+        ([1, 1], [1, 1], ["first"]),  # identical costs: only the first one is kept
+        ([1, 2], [1, 1], ["second"]),  # second weakly dominates first
+        ([1, 1], [1, 2], ["first"]),  # first weakly dominates second
+        ([0, 2], [1, 1], ["first", "second"]),  # incomparable
+        ([1], [1], ["first"]),  # single objective, tie
+        ([2], [1], ["second"]),  # single objective, second is better
+    ],
+)
+def test_pareto_front_ties(configspace_small, first_cost, second_cost, expected):
+    """Weakly dominated configurations are removed; of identical ones, the first (the incumbent) is kept."""
+    rh = RunHistory()
+    isb_key = InstanceSeedBudgetKey(instance=None, seed=0, budget=None)
+    first, second = configspace_small.sample_configuration(2)
+    rh.add(first, cost=first_cost, seed=0)
+    rh.add(second, cost=second_cost, seed=0)
+
+    front = calculate_pareto_front(rh, [first, second], [[isb_key], [isb_key]])
+    assert front == [{"first": first, "second": second}[name] for name in expected]
 
 
 def test_crowding_distance(configspace_small):

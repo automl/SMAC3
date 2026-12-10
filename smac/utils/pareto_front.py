@@ -60,6 +60,11 @@ def calculate_pareto_front(
 ) -> list[Configuration]:
     """Calculate pareto front based on non-dominance
 
+    A configuration is removed if another configuration weakly dominates it, i.e., is at least as good in all
+    objectives. Of several configurations with identical costs, only the first one (in the order of ``configs``) is
+    kept. The intensifiers rely on this: they pass the incumbents first, so that a challenger that ties with an
+    incumbent does not replace it.
+
     Parameters
     ----------
     runhistory : RunHistory

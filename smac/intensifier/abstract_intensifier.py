@@ -518,6 +518,11 @@ class AbstractIntensifier:
         trials it completed on so far. In case of multiple incumbents, which occurs with a multi-objetive scenario, one
         random incumbent is sampled after which the comparison is made.
 
+        Ties are resolved in favour of the incumbent: if the configuration is weakly dominated by the incumbent on these
+        trials (for a single objective: if its cost is equal or higher), it is not part of the Pareto front and is
+        therefore rejected. In the original, single-objective SMAC (Procedure 2 in Hutter et al., LION 2011), a
+        challenger is rejected only if its cost is strictly higher.
+
         Parameters
         ----------
         config: Configuration
@@ -558,6 +563,12 @@ class AbstractIntensifier:
     def _update_incumbent(self, config: Configuration) -> list[Configuration]:
         """Updates the incumbent with the config (which can be the challenger). By default the configuration is added to
         the incumbents after which they are filtered based on Pareto dominance.
+
+        The configuration is appended after the current incumbents, and of several configurations with identical costs
+        the Pareto front keeps only the first one. Hence, a challenger that ties with an incumbent does not replace it,
+        and more generally, a challenger that is weakly dominated by an incumbent is not added. In the original,
+        single-objective SMAC (Procedure 2 in Hutter et al., LION 2011), a challenger with the same cost as the
+        incumbent becomes the new incumbent.
 
         Parameters
         ----------
