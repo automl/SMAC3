@@ -51,7 +51,13 @@
   replace them (#1320)
 - Fix crash in `update_incumbents` and `_cut_incumbents` for multi-objective multi-fidelity runs (e.g. ParEGO with Hyperband) when incumbents share no instance-seed-budget keys (#1369)
 - RunHistory._add skipped a budget when it equaled the instance or seed. A budget of 3 with seed=3 was never recorded in the budget list. Overwriting a trial also appended its budget a second time. (#1363)
-
+- `SobolInitialDesign` and `LatinHypercubeInitialDesign` no longer silently
+  return fewer configurations than requested when the configuration space
+  contains forbidden clauses. Both designs now resample in batches until the
+  requested number of valid configurations is collected, and emit a `WARNING`
+  log message if the sampling budget is exhausted before enough unique valid
+  configurations are found. Fixes #1399.
+  
 # 2.4.1
 ## Bugfixes
 - Scikit-learn 1.9 deprecated an alias for np.float32 called DTYPE. Change removes references to deprecated alias (#1314)
