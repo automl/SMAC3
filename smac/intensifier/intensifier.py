@@ -38,6 +38,27 @@ class Intensifier(AbstractIntensifier):
       - If queue is not empty: Configs in the queue are evaluated on N=(N*2) instances if they might be better
         than the incumbents. If not, they are removed from the queue and rejected forever.
 
+    A challenger is run only on instance-seed pairs the incumbents have already been run on. It starts with
+    ``min_config_calls`` trials, and the number of trials is doubled in every round. After each round (i.e., once
+    all N trials have finished), the challenger is compared with the incumbent on the trials both have run and is
+    rejected if it is not better. As soon as the challenger has been run on all trials of the incumbents, it is
+    compared on all of them and becomes an incumbent if it is not dominated.
+
+    Ties are resolved in favour of the incumbent, both in the intermediate comparisons and in the comparison on all
+    trials of the incumbent:
+
+    - Single objective: a challenger whose (average) cost equals the incumbent's cost is rejected. Thus, a challenger
+      only becomes the incumbent if it is strictly better. This differs from the intensification procedure of the
+      original SMAC (Procedure 2 in Hutter, Hoos and Leyton-Brown, "Sequential Model-Based Optimization for General
+      Algorithm Configuration", LION 2011): there, a challenger is rejected only if its empirical cost is strictly
+      higher than the incumbent's on the instances both have been run on, and a challenger that has been run as often
+      as the incumbent and is still not worse replaces it.
+    - Multiple objectives: a challenger is rejected if it is weakly dominated by an incumbent, i.e., if it is not
+      strictly better in at least one objective. This includes challengers with exactly the same costs as an incumbent.
+      A challenger that is strictly better in at least one objective (than every incumbent) is added to the incumbents,
+      and incumbents it weakly dominates are removed. In the intermediate comparisons, the challenger is compared with
+      only one randomly chosen incumbent. The paper above only covers the single-objective case.
+
     Parameters
     ----------
     scenario : Scenario
@@ -49,6 +70,12 @@ class Intensifier(AbstractIntensifier):
         How many incumbents to keep track of in the case of multi-objective.
     retries : int, defaults to 16
         How many more iterations should be done in case no new trial is found.
+    min_config_calls : int, defaults to 1
+        Number of trials a challenger is run on in its first round. Because challengers are compared with the
+        incumbents only after a round has finished, this is also the minimum number of trials before a challenger can
+        be rejected. With the default of 1, a challenger can already be rejected after its first trial, as in the
+        original SMAC. Larger values make the intensification more robust against noisy costs, at the price of
+        spending more trials on poor challengers.
     seed : int, defaults to None
         Internal seed used for random events, like shuffle seeds.
     """
@@ -348,8 +375,8 @@ class Intensifier(AbstractIntensifier):
 
     def _check_for_intermediate_comparison(self, config: Configuration) -> bool:
         """Checks if the configuration should be evaluated against the incumbent while it
-        did not run on all the trails the incumbents did. By default this triggers when all N trails have completed.
-
+        did not run on all the trails the incumbents did. By default this triggers when all N trials of the current
+        round have completed. The earliest comparison therefore happens after ``min_config_calls`` trials.
 
         Parameters
         ----------
@@ -357,7 +384,7 @@ class Intensifier(AbstractIntensifier):
 
         Returns
         -------
-        A boolean which decides if the current configuration should be compared against the incumbent. By default
+        A boolean which decides if the current configuration should be compared against the incumbent.
         """
         config_isb_keys = self.get_instance_seed_budget_keys(config)
         config_hash = get_config_hash(config)
@@ -366,10 +393,6 @@ class Intensifier(AbstractIntensifier):
             self.uses_cutoffs and len(config_isb_keys) > 0
         ):  # if we are in a runtime setting we definitely want to do intermediate comparisons
             return True
-
-        # Do not compare very early in the process
-        if len(config_isb_keys) < 4:
-            return False
 
         # Find N in _queue
         N = None

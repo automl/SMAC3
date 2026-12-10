@@ -36,6 +36,13 @@
 - An example for the cost-aware Bayesian optimization feature
 
 ## Bugfixes
+- `Intensifier`: challengers are now compared with the incumbent after every round of trials, starting with the first
+  round of `min_config_calls` trials, as in the original SMAC. Previously, a hard-coded minimum of 4 trials prevented
+  earlier comparisons, so clearly worse challengers were run at least 4 times. To keep the previous behaviour, use
+  `min_config_calls=4`. Also documented that ties between a challenger and the incumbent are resolved in favour of the
+  incumbent (with multiple objectives: a challenger that is weakly dominated by an incumbent is rejected). For a
+  single objective, this differs from Procedure 2 in Hutter et al. (LION 2011), where a challenger that is not worse
+  replaces the incumbent.
 - Resource limits (`trial_walltime_limit`, `trial_memory_limit`) now also work with user-provided dask clients
   whose workers are started by a nanny. Previously every trial crashed silently, because pynisher cannot start its
   child process in a daemonic worker; SMAC now clears the daemon flag of the worker process before running such a
