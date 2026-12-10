@@ -5,6 +5,7 @@ from typing import Any, Callable, Iterable, Tuple
 import numpy as np
 from ConfigSpace import ConfigurationSpace
 from scipy.sparse import issparse
+from scipy.special import logsumexp
 from sklearn.ensemble._base import _partition_estimators
 from sklearn.ensemble._forest import ForestRegressor
 from sklearn.tree import DecisionTreeRegressor
@@ -519,7 +520,8 @@ class EPMRandomForest(ForestRegressor):
             Features (np.ndarray) of the instances (str). The features are incorporated into the X data,
             on which the model is trained on.
         log_y: bool,
-            if log_y is applied to the predictions.
+            Whether the forest was trained on log-transformed response values. If True, the predictions are
+            averaged over the instances in the original space, i.e., ``log(mean(exp(prediction)))``.
 
         Returns
         -------
@@ -548,7 +550,12 @@ class EPMRandomForest(ForestRegressor):
 
         for tree_idx, estimator in enumerate(self.estimators_):
             prediction = estimator.predict(X_all, check_input=False)
-            preds[:, tree_idx] = prediction.reshape(n_samples, n_instances, *prediction.shape[1:]).mean(axis=1)
+            prediction = prediction.reshape(n_samples, n_instances, *prediction.shape[1:])
+            if log_y:
+                # Average in the original space: log(mean(exp(prediction))), computed in a numerically stable way
+                preds[:, tree_idx] = logsumexp(prediction, axis=1) - np.log(n_instances)
+            else:
+                preds[:, tree_idx] = prediction.mean(axis=1)
 
         return preds
 

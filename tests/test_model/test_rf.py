@@ -160,6 +160,30 @@ def test_predict_marginalized_batch_matches_single_configs():
         assert np.allclose(variance, variances[i])
 
 
+@pytest.mark.parametrize("log_y", [False, True])
+def test_predict_marginalized_log_y(log_y):
+    """With log_y, the per-instance predictions of each tree have to be averaged in the original space."""
+    rs = np.random.RandomState(1)
+    F = {f"instance-{i}": [i] for i in range(10)}
+    X_train = np.hstack([rs.rand(200, 2), rs.randint(0, 10, (200, 1))])
+    # log-transformed costs; the instances differ strongly in their costs
+    Y = 8 * X_train[:, [0]] + X_train[:, [2]] / 2 + np.log1p(rs.rand(200, 1))
+    model = RandomForest(configspace=_get_cs(2), instance_features=F, log_y=log_y, seed=1)
+    model.train(X_train, Y)
+
+    X = rs.rand(20, 2)
+    means, variances = model.predict_marginalized(X)
+
+    F_all = np.asarray(list(F.values()))
+    per_tree = []
+    for tree in model._rf.estimators_:
+        preds = np.array([tree.predict(np.hstack([X, np.tile(f, (len(X), 1))]).astype(np.float32)) for f in F_all])
+        per_tree.append(np.log(np.mean(np.exp(preds), axis=0)) if log_y else np.mean(preds, axis=0))
+    per_tree = np.array(per_tree).T
+    assert np.allclose(per_tree.mean(axis=1, keepdims=True), means)
+    assert np.allclose(np.maximum(per_tree.var(axis=1, keepdims=True), model._var_threshold), variances)
+
+
 def test_predict_marginalized_mocked():
     rs = np.random.RandomState(1)
     F = {}
