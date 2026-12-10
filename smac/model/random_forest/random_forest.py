@@ -2,9 +2,6 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable, Tuple
 
-import threading
-from itertools import product
-
 import numpy as np
 from ConfigSpace import ConfigurationSpace
 from scipy.sparse import issparse
@@ -38,45 +35,6 @@ def estimator_predict(predict: Callable, X: np.ndarray, results: np.ndarray, tre
     """
     prediction = predict(X, check_input=False)
     results[:, tree_idx] = prediction  # Populate the corresponding column
-
-
-def accumulate_predict_over_instances(
-    predict: Callable,
-    X: np.ndarray,
-    X_instance_feat: np.ndarray,
-    results: np.ndarray,
-    tree_idx: int,
-    n_instances: int,
-    lock: threading.Lock,
-) -> None:
-    """
-    Collect predictions from a single estimator. However, we sum the results from all instances
-
-    Parameters
-    ----------
-    predict: Callable
-        the prediction function, in this scenario, it is the prediction function of each tree
-    X: np.ndarray [#samples, #hyperparameter]
-        Input data points.
-    X_instance_feat: np.ndarray [#instance, #features],
-        Features (np.ndarray) of the instances (str). The features are incorporated into the X data,
-         on which the model is trained on.
-
-    results: np.ndarray [#samples, #estimators]
-        output values from all the predictors
-    tree_idx: int
-        tree index
-    n_instances: int
-        number of instance
-    lock: threading.Lock
-        threading lock
-    """
-    X_instance_feat_ = np.tile(X_instance_feat[None, :], (len(X), 1))
-    prediction = predict(np.concatenate([X, X_instance_feat_], axis=1), check_input=False)
-    with lock:
-        results[:, tree_idx,] += (
-            prediction / n_instances
-        )
 
 
 class EPMRandomForest(ForestRegressor):
@@ -574,25 +532,23 @@ class EPMRandomForest(ForestRegressor):
         X_feat = self._validate_X_predict(X_feat, ensure_2d=False)
         assert X.shape[-1] + X_feat.shape[-1] == self.n_features_in_
 
-        n_instances = len(X_feat)
-
         if X.ndim == 1:
             X = X[None, :]
 
-        # Assign chunk of trees to jobs
-        n_jobs, _, _ = _partition_estimators(self.n_estimators * n_instances, self.n_jobs)
+        n_samples, n_instances = len(X), len(X_feat)
 
-        # avoid storing the output of every estimator by summing them here
+        # Combine every configuration with every instance (configuration-major order), so that each tree is
+        # queried only once for all pairs and the predictions can be averaged over the instances by a reshape.
+        X_all = np.hstack([np.repeat(X, n_instances, axis=0), np.tile(X_feat, (n_samples, 1))])
+
         if self.n_outputs_ > 1:
-            preds = np.zeros((X.shape[0], self.n_estimators, self.n_outputs_), dtype=np.float64)
+            preds = np.empty((n_samples, self.n_estimators, self.n_outputs_), dtype=np.float64)
         else:
-            preds = np.zeros((X.shape[0], self.n_estimators), dtype=np.float64)
-        lock = threading.Lock()
-        # Parallel loop
-        Parallel(n_jobs=n_jobs, verbose=self.verbose, require="sharedmem")(
-            delayed(accumulate_predict_over_instances)(e.predict, X, x_feat, preds, tree_idx, n_instances, lock)
-            for (tree_idx, e), x_feat in product(enumerate(self.estimators_), X_feat)
-        )
+            preds = np.empty((n_samples, self.n_estimators), dtype=np.float64)
+
+        for tree_idx, estimator in enumerate(self.estimators_):
+            prediction = estimator.predict(X_all, check_input=False)
+            preds[:, tree_idx] = prediction.reshape(n_samples, n_instances, *prediction.shape[1:]).mean(axis=1)
 
         return preds
 

@@ -12,6 +12,8 @@
 - Include a new multi-objective method based on hypervolume
 - Added configurable `warn_mode` for ask-and-tell budget exhaustion behavior (#1197)
 - Batch model predictions when selecting the best predicted configuration.
+- Speed up `RandomForest.predict_marginalized` when instance features are used: each tree now predicts all
+  (configuration, instance) pairs at once instead of one joblib task per (tree, instance) pair (#1414)
 - Add `HPIRandomSearch`, an acquisition maximizer that dynamically restricts the configuration space to the
   hyperparameters estimated to be most important (via HyperSHAP) for the current scalarization. Combined with
   `ParEGO`, this implements HPI-ParEGO. Requires the optional `hypershap` dependency (`pip install smac[hpi]`).

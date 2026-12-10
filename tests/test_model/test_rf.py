@@ -145,6 +145,21 @@ def test_predict_marginalized():
     assert np.allclose(np.var(pred_marginalized_over_instance, axis=-1, keepdims=True), variances)
 
 
+def test_predict_marginalized_batch_matches_single_configs():
+    """Predicting a batch of configurations must give the same result as predicting them one at a time."""
+    rs = np.random.RandomState(1)
+    F = {f"instance-{i}": list(rs.rand(3)) for i in range(7)}
+    model = RandomForest(configspace=_get_cs(4), instance_features=F)
+    model.train(rs.rand(100, 7), rs.rand(100, 1))
+
+    X = rs.rand(5, 4)
+    means, variances = model.predict_marginalized(X)
+    for i in range(len(X)):
+        mean, variance = model.predict_marginalized(X[[i]])
+        assert np.allclose(mean, means[i])
+        assert np.allclose(variance, variances[i])
+
+
 def test_predict_marginalized_mocked():
     rs = np.random.RandomState(1)
     F = {}
