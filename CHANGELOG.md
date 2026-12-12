@@ -38,6 +38,9 @@
 - An example for the cost-aware Bayesian optimization feature
 
 ## Bugfixes
+- Successive Halving and Hyperband lost their lowest stage when `max_budget / min_budget` is an exact power of `eta`
+  because of floating-point error in the stage count, e.g., `eta=10`, budgets 1 to 1000 ran `[10, 100, 1000]` instead
+  of `[1, 10, 100, 1000]`
 - `RandomForest.predict_marginalized` ignored `log_y`: the predictions were averaged over the instances in log
   space. They are now averaged in the original space, as documented and as done by the pyrfr-based random forest (#1415)
 - Resource limits (`trial_walltime_limit`, `trial_memory_limit`) now also work with user-provided dask clients
