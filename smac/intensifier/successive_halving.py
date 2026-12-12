@@ -182,7 +182,9 @@ class SuccessiveHalving(AbstractIntensifier):
 
     @staticmethod
     def _get_max_iterations(eta: int, max_budget: float | int, min_budget: float | int) -> int:
-        return int(np.floor(np.log(max_budget / min_budget) / np.log(eta)))
+        # The small tolerance keeps exact powers of eta from being rounded down by floating-point
+        # error, e.g., np.log(1000) / np.log(10) = 2.9999999999999996.
+        return int(np.floor(np.log(max_budget / min_budget) / np.log(eta) + 1e-9))
 
     @staticmethod
     def _compute_configs_and_budgets_for_stages(

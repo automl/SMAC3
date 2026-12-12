@@ -108,6 +108,30 @@ def test_initialization_with_budgets(make_scenario, configspace_small, make_conf
     assert len(intensifier.get_instance_seed_keys_of_interest()) == 1
 
 
+@pytest.mark.parametrize(
+    "eta, min_budget, max_budget, expected",
+    [(3, 1, 27, 3), (3, 1, 243, 5), (3, 1, 59049, 10), (10, 1, 1000, 3), (10, 0.001, 1, 3), (2, 1, 6, 2)],
+)
+def test_get_max_iterations_exact_powers(eta, min_budget, max_budget, expected):
+    """Tests that exact powers of eta are not rounded down by floating-point error."""
+    assert SuccessiveHalving._get_max_iterations(eta, max_budget, min_budget) == expected
+
+
+def test_initialization_with_budgets_power_of_eta(make_scenario, configspace_small, make_config_selector):
+    """Tests that the lowest stage uses the min budget when max_budget / min_budget is a power of eta."""
+    scenario: Scenario = make_scenario(configspace_small, use_instances=False, min_budget=1, max_budget=1000)
+    runhistory = RunHistory()
+    intensifier = SuccessiveHalving(
+        scenario=scenario, eta=10, n_seeds=1, instance_seed_order=None, incumbent_selection="any_budget"
+    )
+    intensifier.config_selector = make_config_selector(scenario, runhistory, n_initial_configs=1)
+    intensifier.runhistory = runhistory
+    intensifier.__post_init__()
+
+    assert intensifier._n_configs_in_stage[0] == [1000, 100, 10, 1]
+    assert intensifier._budgets_in_stage[0] == pytest.approx([1.0, 10.0, 100.0, 1000.0])
+
+
 def test_initialization_with_budgets_fail(make_scenario, configspace_small, make_config_selector):
     """Tests whether SH is initialized correctly."""
     scenario: Scenario = make_scenario(configspace_small, use_instances=False, min_budget=1, max_budget=6)
