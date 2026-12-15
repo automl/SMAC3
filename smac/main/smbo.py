@@ -358,53 +358,60 @@ class SMBO:
             )
 
         # Main BO loop
-        while True:
-            for callback in self._callbacks:
-                callback.on_iteration_start(self)
+        try:  # try-finally to ensure that the runner is cleaned up
+            while True:
+                for callback in self._callbacks:
+                    callback.on_iteration_start(self)
 
-            try:
-                # Sample next trial from the intensification
-                trial_info = self.ask()
+                try:
+                    # Sample next trial from the intensification
+                    trial_info = self.ask()
 
-                # We submit the trial to the runner
-                # In multi-worker mode, SMAC waits till a new worker is available here
-                self._runner.submit_trial(trial_info=trial_info, **dask_data_to_scatter)
-            except StopIteration:
-                self._stop = True
+                    # We submit the trial to the runner
+                    # In multi-worker mode, SMAC waits till a new worker is available here
+                    self._runner.submit_trial(trial_info=trial_info, **dask_data_to_scatter)
+                except StopIteration:
+                    self._stop = True
 
-            # We add results from the runner if results are available
-            self._add_results()
+                # We add results from the runner if results are available
+                self._add_results()
 
-            # Some statistics
-            logger.debug(
-                f"Remaining wallclock time: {self.remaining_walltime}, "
-                f"Remaining cpu time: {self.remaining_cputime}, "
-                f"Remaining trials: {self.remaining_trials}"
-            )
+                # Some statistics
+                logger.debug(
+                    f"Remaining wallclock time: {self.remaining_walltime}, "
+                    f"Remaining cpu time: {self.remaining_cputime}, "
+                    f"Remaining trials: {self.remaining_trials}"
+                )
 
-            if self.runhistory.finished % 50 == 0:
-                logger.info(f"Finished {self.runhistory.finished} trials.")
+                if self.runhistory.finished % 50 == 0:
+                    logger.info(f"Finished {self.runhistory.finished} trials.")
 
-            for callback in self._callbacks:
-                callback.on_iteration_end(self)
+                for callback in self._callbacks:
+                    callback.on_iteration_end(self)
 
-            # Now we check whether we have to stop the optimization
-            if self.budget_exhausted or self._stop:
-                if self.budget_exhausted:
-                    logger.info("Configuration budget is exhausted:")
-                    logger.info(f"--- Remaining wallclock time: {self.remaining_walltime}")
-                    logger.info(f"--- Remaining cpu time: {self.remaining_cputime}")
-                    logger.info(f"--- Remaining trials: {self.remaining_trials}")
-                else:
-                    logger.info("Shutting down because the stop flag was set.")
+                # Now we check whether we have to stop the optimization
+                if self.budget_exhausted or self._stop:
+                    if self.budget_exhausted:
+                        logger.info("Configuration budget is exhausted:")
+                        logger.info(f"--- Remaining wallclock time: {self.remaining_walltime}")
+                        logger.info(f"--- Remaining cpu time: {self.remaining_cputime}")
+                        logger.info(f"--- Remaining trials: {self.remaining_trials}")
+                    else:
+                        logger.info("Shutting down because the stop flag was set.")
 
-                # Wait for the trials to finish
-                while self._runner.is_running():
-                    self._runner.wait()
-                    self._add_results()
+                    # Wait for the trials to finish
+                    while self._runner.is_running():
+                        self._runner.wait()
+                        self._add_results()
 
-                # Break from the intensification loop, as there are no more resources
-                break
+                    # Break from the intensification loop, as there are no more resources
+                    break
+        finally:
+            # Clean up any resources
+            if isinstance(self._runner, DaskParallelRunner):
+                logger.debug("Closing the Dask runner.")
+                time.sleep(0.1)  # Give workers time to finish, avoids heartbeat errors
+                self._runner.close()
 
         for callback in self._callbacks:
             callback.on_end(self)
@@ -412,11 +419,6 @@ class SMBO:
         # We only set the finished flag if the budget really was exhausted
         if self.budget_exhausted:
             self._finished = True
-
-        if isinstance(self._runner, DaskParallelRunner):
-            logger.debug("Closing the Dask runner.")
-            time.sleep(0.1)  # Give workers time to finish, avoids heartbeat errors
-            self._runner.close()
 
         if self._scenario.count_objectives() == 1:
             return self.intensifier.get_incumbent()
