@@ -78,11 +78,11 @@ class DaskParallelRunner(AbstractRunner):
         self._patience = patience
 
         self._client: Client
-        self._close_client_at_del: bool
+        self._close_client_on_runner_close: bool
 
         if dask_client is None:
             dask.config.set({"distributed.worker.daemon": False})
-            self._close_client_at_del = True
+            self._close_client_on_runner_close = True
             self._client = Client(
                 n_workers=self._scenario.n_workers,
                 processes=True,
@@ -96,7 +96,7 @@ class DaskParallelRunner(AbstractRunner):
         else:
             # We just use their set up
             self._client = dask_client
-            self._close_client_at_del = False
+            self._close_client_on_runner_close = False
 
     def submit_trial(self, trial_info: TrialInfo, **dask_data_to_scatter: dict[str, Any]) -> None:
         """This function submits a configuration embedded in a ``trial_info`` object, and uses one of
@@ -182,7 +182,7 @@ class DaskParallelRunner(AbstractRunner):
 
     def close(self, force: bool = False) -> None:
         """Closes the client."""
-        if self._close_client_at_del or force:
+        if self._close_client_on_runner_close or force:
             self._client.close()
 
     def _process_pending_trials(self) -> None:
@@ -214,5 +214,5 @@ class DaskParallelRunner(AbstractRunner):
         """Makes sure that when this object gets deleted, the client is terminated. This
         is only done if the client was created by the dask runner.
         """
-        if self._close_client_at_del:
+        if self._close_client_on_runner_close:
             self.close()
