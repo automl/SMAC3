@@ -12,6 +12,8 @@
 - Include a new multi-objective method based on hypervolume
 - Added configurable `warn_mode` for ask-and-tell budget exhaustion behavior (#1197)
 - Batch model predictions when selecting the best predicted configuration.
+- Speed up `RandomForest.predict_marginalized` when instance features are used: each tree now predicts all
+  (configuration, instance) pairs at once instead of one joblib task per (tree, instance) pair (#1414)
 - Add `HPIRandomSearch`, an acquisition maximizer that dynamically restricts the configuration space to the
   hyperparameters estimated to be most important (via HyperSHAP) for the current scalarization. Combined with
   `ParEGO`, this implements HPI-ParEGO. Requires the optional `hypershap` dependency (`pip install smac[hpi]`).
@@ -36,6 +38,8 @@
 - An example for the cost-aware Bayesian optimization feature
 
 ## Bugfixes
+- `RandomForest.predict_marginalized` ignored `log_y`: the predictions were averaged over the instances in log
+  space. They are now averaged in the original space, as documented and as done by the pyrfr-based random forest (#1415)
 - Resource limits (`trial_walltime_limit`, `trial_memory_limit`) now also work with user-provided dask clients
   whose workers are started by a nanny. Previously every trial crashed silently, because pynisher cannot start its
   child process in a daemonic worker; SMAC now clears the daemon flag of the worker process before running such a
