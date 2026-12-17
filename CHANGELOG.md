@@ -31,6 +31,7 @@
 - Remove outdated, commented-out TuRBO/BOinG code (incl. the GPyTorch GP) and the `gpytorch` extra from the CI install
 
 ## Examples
+- Add a runnable algorithm configuration example with multiple instances (#1127)
 - Add an example for using SMAC with Weights & Biases
 - An example on the new multi-objective method
 - An example on HPI-ParEGO
