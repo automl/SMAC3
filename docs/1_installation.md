@@ -27,13 +27,6 @@ To install SMAC with PyPI call:
 pip install smac
 ```
 
-Or alternatively, clone the environment from GitHub directly:
-
-```bash
-git clone https://github.com/automl/SMAC3.git && cd SMAC3
-pip install -e ".[dev]"
-```
-
 ### Conda-forge
 
 Installing SMAC from the `conda-forge` channel can be achieved by adding `conda-forge` to your channels with:
@@ -50,6 +43,24 @@ conda install smac
 ```
 
 Read [SMAC feedstock](https://github.com/conda-forge/smac-feedstock) for more details.
+
+### Development installation
+
+To contribute to SMAC, clone the development branch and run `make install-dev` from the repository root.
+This installs SMAC in editable mode, installs the development dependencies and sets up the Git pre-commit hook.
+
+```bash
+git clone --branch development https://github.com/automl/SMAC3.git
+cd SMAC3
+make install-dev
+```
+
+If Make is unavailable, run these two commands from the repository root in place of `make install-dev`.
+
+```bash
+python -m pip install -e ".[dev]"
+pre-commit install
+```
 
 ## Running SMAC with pyrfr
 starting from 2.4.0, SMAC uses random forest from [sklearn](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html)
