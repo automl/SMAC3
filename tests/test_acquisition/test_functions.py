@@ -661,6 +661,32 @@ def test_pi_NxD(model, acq_pi):
     assert np.isclose(acq[2][0], 0.5)
 
 
+def test_pi_zero_variance(model, acq_pi):
+    pi = acq_pi
+
+    # m == eta == 0.0 with std == 0.0 must return 0.0 instead of NaN (0.0 / 0.0)
+    pi.update(model=model, eta=0.0)
+    with np.errstate(divide="raise", invalid="raise"):
+        acq_equal = pi([ConfigurationMock([0.0])])
+    assert acq_equal.shape == (1, 1)
+    assert np.isclose(acq_equal[0][0], 0.0)
+
+    # m != eta with std == 0.0 must match EI's zero-variance handling without divide-by-zero
+    pi.update(model=model, eta=1.0)
+    with np.errstate(divide="raise", invalid="raise"):
+        acq_mixed = pi(
+            [
+                ConfigurationMock([0.0, 0.0, 0.0]),
+                ConfigurationMock([0.5, 0.5, 0.5]),
+                ConfigurationMock([1.0, 1.0, 1.0]),
+            ]
+        )
+    assert acq_mixed.shape == (3, 1)
+    assert np.isclose(acq_mixed[0][0], 0.0)
+    assert np.isclose(acq_mixed[1][0], 0.7602499389065233)
+    assert np.isclose(acq_mixed[2][0], 0.5)
+
+
 # --------------------------------------------------------------
 # Test LCB
 # --------------------------------------------------------------

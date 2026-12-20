@@ -93,4 +93,16 @@ class PI(AbstractAcquisitionFunction):
         m, var_ = self._model.predict_marginalized(X)
         std = np.sqrt(var_)
 
+        if np.any(std == 0.0):
+            # if std is zero, we have observed x on all instances
+            # using a RF, std should be never exactly 0.0
+            # Avoid zero division by setting all zeros in std to one.
+            # Consider the corresponding results in f to be zero.
+            logger.warning("Predicted std is 0.0 for at least one sample.")
+            std_copy = np.copy(std)
+            std[std_copy == 0.0] = 1.0
+            f = norm.cdf((self._eta - m - self._xi) / std)
+            f[std_copy == 0.0] = 0.0
+            return f
+
         return norm.cdf((self._eta - m - self._xi) / std)

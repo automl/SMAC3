@@ -38,6 +38,7 @@
 - An example for the cost-aware Bayesian optimization feature
 
 ## Bugfixes
+- Handle zero predicted standard deviation in `PI._compute` (matching `EI` and `EIPS`) to avoid division-by-zero warnings and `NaN` acquisition values when evaluating already-observed configurations.
 - `RandomForest.predict_marginalized` ignored `log_y`: the predictions were averaged over the instances in log
   space. They are now averaged in the original space, as documented and as done by the pyrfr-based random forest (#1415)
 - Resource limits (`trial_walltime_limit`, `trial_memory_limit`) now also work with user-provided dask clients
