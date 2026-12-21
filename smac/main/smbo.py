@@ -14,14 +14,16 @@ from smac.acquisition.function.abstract_acquisition_function import (
     AbstractAcquisitionFunction,
 )
 from smac.callback.callback import Callback
+from smac.constants import ASK_AND_TELL_VALID_WARN_MODES
 from smac.intensifier.abstract_intensifier import AbstractIntensifier
+from smac.main.exceptions import AskAndTellBudgetExhaustedError
 from smac.model.abstract_model import AbstractModel
 from smac.runhistory import StatusType, TrialInfo, TrialValue
 from smac.runhistory.runhistory import RunHistory
-from smac.runner import FirstRunCrashedException
 from smac.runner.abstract_runner import AbstractRunner
 from smac.runner.dask_runner import DaskParallelRunner
 from smac.scenario import Scenario
+from smac.utils.cost_transformer import CostTransformer
 from smac.utils.data_structures import recursively_compare_dicts
 from smac.utils.logging import get_logger
 from smac.utils.numpyencoder import NumpyEncoder
@@ -66,6 +68,7 @@ class SMBO:
         runhistory: RunHistory,
         intensifier: AbstractIntensifier,
         overwrite: bool = False,
+        warn_mode: str = "warn_always",
     ):
         self._scenario = scenario
         self._configspace = scenario.configspace
@@ -75,18 +78,29 @@ class SMBO:
         self._runner = runner
         self._overwrite = overwrite
 
+        if warn_mode not in ASK_AND_TELL_VALID_WARN_MODES:
+            raise ValueError(f"Unknown warn_mode `{warn_mode}`. Allowed: {sorted(ASK_AND_TELL_VALID_WARN_MODES)}")
+
+        self._warn_mode = warn_mode
+
         # Internal variables
         self._finished = False
         self._stop = False  # Gracefully stop SMAC
         self._callbacks: list[Callback] = []
+        self._warned_on_ask_after_budget_exhausted = False
 
         # Stats variables
-        self._start_time: float | None = None
         self._used_target_function_walltime = 0.0
         self._used_target_function_cputime = 0.0
 
+        # Start the timer. In case of resuming an optimization process, the starting time is set by the load method
+        self._start_time: float = time.time()
+
         # Set walltime used method for intensifier
         self._intensifier.used_walltime = lambda: self.used_walltime  # type: ignore
+
+        # Whether a previous optimization was successfully restored.
+        self._is_resumed = False
 
         # We initialize the state based on previous data.
         # If no previous data is found then we take care of the initial design.
@@ -145,6 +159,11 @@ class SMBO:
         """Returns how much time the target function spend on the hardware so far."""
         return self._used_target_function_cputime
 
+    @property
+    def is_resumed(self) -> bool:
+        """Whether the optimizer restored a previous optimization."""
+        return self._is_resumed
+
     def ask(self) -> TrialInfo:
         """Asks the intensifier for the next trial.
 
@@ -154,6 +173,26 @@ class SMBO:
             Information about the trial (config, instance, seed, budget).
         """
         logger.debug("Calling ask...")
+
+        if self.budget_exhausted:
+            message = (
+                "ask() was called after the scenario budget was exhausted."
+                f" (remaining wallclock time: {self.remaining_walltime}, "
+                f"remaining cpu time: {self.remaining_cputime}, "
+                f"remaining trials: {self.remaining_trials}). "
+                "SMAC will continue returning trials for backward compatibility."
+            )
+
+            if self._warn_mode == "exception":
+                raise AskAndTellBudgetExhaustedError(message)
+            elif self._warn_mode == "warn_never":
+                pass
+            elif self._warn_mode == "warn_once":
+                if not self._warned_on_ask_after_budget_exhausted:
+                    logger.warning(message)
+                    self._warned_on_ask_after_budget_exhausted = True
+            elif self._warn_mode == "warn_always":
+                logger.warning(message)
 
         for callback in self._callbacks:
             callback.on_ask_start(self)
@@ -207,6 +246,24 @@ class SMBO:
 
         if self._intensifier.uses_budgets and info.budget is None:
             raise ValueError("Passed budget is None but intensifier requires budgets.")
+
+        if self._intensifier.uses_seeds and info.seed is None:
+            raise ValueError(
+                "Passed seed is None but intensifier requires seeds. Please pass the "
+                "TrialInfo returned by `ask()` "
+                "to `tell()` (or at least use the same seed), "
+                "otherwise the trial can not be matched by the intensifier."
+            )
+
+        # A trial with a seed unknown to the intensifier is added to the runhistory but never matched by the
+        # intensifier (e.g., Successive Halving/Hyperband would wait for the trials with the expected seed forever)
+        used_seeds = self._intensifier.used_seeds
+        if self._intensifier.uses_seeds and used_seeds is not None and info.seed not in used_seeds:
+            logger.warning(
+                f"Passed seed {info.seed} is not used by the intensifier (used seeds: {used_seeds}). The trial is "
+                "added to the runhistory but might not be considered by the intensifier. Please pass the TrialInfo "
+                "returned by `ask()` to `tell()` (or at least use the same seed)."
+            )
 
         self._runhistory.add(
             config=info.config,
@@ -282,11 +339,6 @@ class SMBO:
                 return self.intensifier.get_incumbent()
             else:
                 return self.intensifier.get_incumbents()
-
-        # Start the timer before we do anything
-        # If we continue the optimization, the starting time is set by the load method
-        if self._start_time is None:
-            self._start_time = time.time()
 
         for callback in self._callbacks:
             callback.on_start(self)
@@ -371,6 +423,8 @@ class SMBO:
         self._used_target_function_walltime = 0
         self._used_target_function_cputime = 0
         self._finished = False
+        self._warned_on_ask_after_budget_exhausted = False
+        self._start_time = time.time()
 
         # We also reset runhistory and intensifier here
         self._runhistory.reset()
@@ -454,23 +508,14 @@ class SMBO:
             # Add the results of the run to the run history
             self.tell(trial_info, trial_value)
 
-            # We expect the first run to always succeed.
-            if self.runhistory.finished == 0 and trial_value.status == StatusType.CRASHED:
-                additional_info = ""
-                if "traceback" in trial_value.additional_info:
-                    additional_info = "\n\n" + trial_value.additional_info["traceback"]
-
-                raise FirstRunCrashedException(
-                    "The first run crashed. Please check your setup again." + additional_info
-                )
-
             # Update SMAC stats
             self._used_target_function_walltime += float(trial_value.time)
             self._used_target_function_cputime += float(trial_value.cpu_time)
 
             # Gracefully end optimization if termination cost is reached
             if self._scenario.termination_cost_threshold != np.inf:
-                cost = self.runhistory.average_cost(trial_info.config)
+                raw_cost = self.runhistory.get_costs(trial_info.config)
+                cost = CostTransformer.mean(raw_cost)
 
                 if not isinstance(cost, list):
                     cost = [cost]
@@ -513,6 +558,7 @@ class SMBO:
         # The SMBO object recognizes that stats (based on runhistory) is not empty and hence does not the run initial
         # design anymore.
         # Since the runhistory is already updated, the model uses previous data directly.
+        self._is_resumed = False
 
         if not self._overwrite:
             old_output_directory = self._scenario.output_directory
@@ -530,6 +576,8 @@ class SMBO:
                     if self._runhistory.submitted <= 1 and self._runhistory.finished == 0:
                         logger.info("Since the previous run was not successful, SMAC will start from scratch again.")
                         self.reset()
+                    else:
+                        self._is_resumed = True
                 else:
                     # Here, we run into different scenarios
                     diff = recursively_compare_dicts(

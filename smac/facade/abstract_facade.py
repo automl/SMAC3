@@ -18,6 +18,9 @@ from smac.acquisition.maximizer.abstract_acquisition_maximizer import (
     AbstractAcquisitionMaximizer,
 )
 from smac.callback.callback import Callback
+from smac.callback.initial_design_diagnostics_callback import (
+    InitialDesignDiagnosticsCallback,
+)
 from smac.initial_design.abstract_initial_design import AbstractInitialDesign
 from smac.intensifier.abstract_intensifier import AbstractIntensifier
 from smac.main.config_selector import ConfigSelector
@@ -35,6 +38,7 @@ from smac.runner.dask_runner import DaskParallelRunner
 from smac.runner.target_function_runner import TargetFunctionRunner
 from smac.runner.target_function_script_runner import TargetFunctionScriptRunner
 from smac.scenario import Scenario
+from smac.utils.ask_and_tell import validate_warn_mode
 from smac.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -82,6 +86,8 @@ class AbstractFacade:
     multi_objective_algorithm : AbstractMultiObjectiveAlgorithm | None, defaults to None
         In case of multiple objectives, the objectives need to be interpreted so that an optimization is possible.
         The multi-objective algorithm takes care of that.
+    runhistory : RunHistory | None, defaults to None
+        The runhistory to store the trials. If None, a new runhistory is created.
     runhistory_encoder : RunHistoryEncoder | None, defaults to None
         Based on the runhistory, the surrogate model is trained. However, the data first needs to be encoded, which
         is done by the runhistory encoder. For example, inactive hyperparameters need to be encoded or cost values
@@ -91,6 +97,13 @@ class AbstractFacade:
         expected with the logging configuration. If nothing is passed, the default logging.yml from SMAC is used.
         If False is passed, SMAC will not do any customization of the logging setup and the responsibility is left
         to the user.
+    warn_mode: str, defaults to "warn_always"
+        The warn_mode to consider for the warning levels for trials
+        after the budget is exploited. The default is "warn_always",
+        which means that the user will get repeated warnings.
+        The other values are "warn_once", "warn_never", "exception",
+        which means that the user will get a warning only once,
+        never, or an exception, respectively.
     callbacks: list[Callback], defaults to []
         Callbacks, which are incorporated into the optimization loop.
     overwrite: bool, defaults to False
@@ -119,8 +132,10 @@ class AbstractFacade:
         multi_objective_algorithm: AbstractMultiObjectiveAlgorithm | None = None,
         runhistory_encoder: AbstractRunHistoryEncoder | None = None,
         config_selector: ConfigSelector | None = None,
+        runhistory: RunHistory | None = None,
         logging_level: int | Path | Literal[False] | None = None,
-        callbacks: list[Callback] = None,
+        warn_mode: str = "warn_always",
+        callbacks: list[Callback] | None = None,
         overwrite: bool = False,
         dask_client: Client | None = None,
     ):
@@ -128,6 +143,12 @@ class AbstractFacade:
 
         if callbacks is None:
             callbacks = []
+
+        # Early diagnostics on the initial design are opt-in via the scenario. We prepend the
+        # callback so that a degenerate initial design is reported before user callbacks run.
+        if scenario.initial_design_diagnostics != "off":
+            diagnostics_callback: Callback = InitialDesignDiagnosticsCallback(mode=scenario.initial_design_diagnostics)
+            callbacks = [diagnostics_callback] + callbacks
 
         if model is None:
             model = self.get_model(scenario)
@@ -157,8 +178,9 @@ class AbstractFacade:
             config_selector = self.get_config_selector(scenario)
 
         # Initialize empty stats and runhistory object
-        n_objectives = len(scenario.objectives) if isinstance(scenario.objectives, list) else -1
-        runhistory = RunHistory(multi_objective_algorithm=multi_objective_algorithm, n_objectives=n_objectives)
+        if runhistory is None:
+            n_objectives = len(scenario.objectives) if isinstance(scenario.objectives, list) else -1
+            runhistory = RunHistory(multi_objective_algorithm=multi_objective_algorithm, n_objectives=n_objectives)
 
         # Set the seed for configuration space
         scenario.configspace.seed(scenario.seed)
@@ -174,9 +196,12 @@ class AbstractFacade:
         self._multi_objective_algorithm = multi_objective_algorithm
         self._runhistory = runhistory
         self._runhistory_encoder = runhistory_encoder
+        self._warn_mode = validate_warn_mode(warn_mode)
         self._config_selector = config_selector
         self._callbacks = callbacks
         self._overwrite = overwrite
+
+        self._model.set_y_transform(func=self._runhistory_encoder.transform_response_values)
 
         # Prepare the algorithm executer
         runner: AbstractRunner | None
@@ -196,6 +221,10 @@ class AbstractFacade:
                 target_function=target_function,
                 required_arguments=self._get_signature_arguments(),
             )
+
+        # Runners may require that certain callbacks exist
+        if isinstance(runner, AbstractRunner):
+            callbacks.extend(runner.get_additional_callbacks(callbacks))
 
         # In case of multiple jobs, we need to wrap the runner again using DaskParallelRunner
         if ((n_workers := scenario.n_workers) > 1 or dask_client is not None) and runner is not None:
@@ -238,6 +267,9 @@ class AbstractFacade:
         # Additionally, we register the runhistory callback from the intensifier to efficiently update our incumbent
         # every time new information are available
         self._optimizer.register_callback(self._intensifier.get_callback(), index=0)
+
+        for callback in callbacks:
+            callback.on_init(self._optimizer)
 
     @property
     def scenario(self) -> Scenario:
@@ -424,11 +456,18 @@ class AbstractFacade:
     def get_config_selector(
         scenario: Scenario,
         *,
-        retrain_after: int = 8,
+        retrain_after: int | None = 8,
+        retrain_wallclock_ratio: int | None = None,
         retries: int = 16,
     ) -> ConfigSelector:
         """Returns the default configuration selector."""
-        return ConfigSelector(scenario, retrain_after=retrain_after, max_new_config_tries=retries)
+        return ConfigSelector(
+            scenario,
+            retrain_after=retrain_after,
+            retrain_wallclock_ratio=retrain_wallclock_ratio,
+            # retries=retries,
+            max_new_config_tries=retries,
+        )
 
     def _get_optimizer(self) -> SMBO:
         """Fills the SMBO with all the pre-initialized components."""
@@ -438,6 +477,7 @@ class AbstractFacade:
             runhistory=self._runhistory,
             intensifier=self._intensifier,
             overwrite=self._overwrite,
+            warn_mode=self._warn_mode,
         )
 
     def _update_dependencies(self) -> None:

@@ -133,9 +133,19 @@ class BlackBoxFacade(AbstractFacade):
         # Continuous / Categorical Kernels
         exp_kernel, ham_kernel = 0.0, 0.0
         if len(cont_dims) > 0:
+            length_scale = np.ones([len(cont_dims)])
+            if scenario.do_autoscale_length:
+                # Adjust the length scale of the Matern Kernel
+                # according to Xu et al. 2025 (https://arxiv.org/abs/2402.02746)
+                # Aka. length_scale = c * sqrt(dim(X))
+                # Here c is simply set as the provided length_scale (default: 1.0)
+                length_scale = length_scale * np.sqrt(len(cont_dims))
+
             exp_kernel = MaternKernel(
-                np.ones([len(cont_dims)]),
-                [(np.exp(-6.754111155189306), np.exp(0.0858637988771976)) for _ in range(len(cont_dims))],
+                length_scale=length_scale,
+                length_scale_bounds=[
+                    (np.exp(-6.754111155189306), np.exp(0.0858637988771976)) for _ in range(len(cont_dims))
+                ],
                 nu=2.5,
                 operate_on=cont_dims,
             )
@@ -225,7 +235,7 @@ class BlackBoxFacade(AbstractFacade):
         max_config_calls : int, defaults to 3
             Maximum number of configuration evaluations. Basically, how many instance-seed keys should be evaluated at
             maximum for a configuration.
-        max_incumbents : int, defaults to 10
+        max_incumbents : int, defaults to 20
             How many incumbents to keep track of in the case of multi-objective.
         """
         return Intensifier(
@@ -289,22 +299,14 @@ class BlackBoxFacade(AbstractFacade):
     @staticmethod
     def get_multi_objective_algorithm(  # type: ignore
         scenario: Scenario,
-        *,
-        objective_weights: list[float] | None = None,
     ) -> MeanAggregationStrategy:
-        """Returns the mean aggregation strategy for the multi-objective algorithm.
+        """Returns the mean aggregation strategy for the multi objective algorithm.
 
         Parameters
         ----------
         scenario : Scenario
-        objective_weights : list[float] | None, defaults to None
-            Weights for averaging the objectives in a weighted manner. Must be of the same length as the number of
-            objectives.
         """
-        return MeanAggregationStrategy(
-            scenario=scenario,
-            objective_weights=objective_weights,
-        )
+        return MeanAggregationStrategy(scenario=scenario)
 
     @staticmethod
     def get_runhistory_encoder(
@@ -314,7 +316,7 @@ class BlackBoxFacade(AbstractFacade):
         return RunHistoryEncoder(scenario)
 
     @staticmethod
-    def get_config_selector(
+    def get_config_selector(  # type: ignore[override]
         scenario: Scenario,
         *,
         retrain_after: int = 1,

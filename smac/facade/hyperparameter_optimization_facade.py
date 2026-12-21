@@ -37,13 +37,13 @@ class HyperparameterOptimizationFacade(AbstractFacade):
         ----------
         n_trees : int, defaults to 10
             The number of trees in the random forest.
-        ratio_features : float, defaults to 5.0 / 6.0
+        ratio_features : float, defaults to 1.0
             The ratio of features that are considered for splitting.
-        min_samples_split : int, defaults to 3
+        min_samples_split : int, defaults to 2
             The minimum number of data points to perform a split.
-        min_samples_leaf : int, defaults to 3
+        min_samples_leaf : int, defaults to 1
             The minimum number of data points in a leaf.
-        max_depth : int, defaults to 20
+        max_depth : int, defaults to 2**20
             The maximum depth of a single tree.
         bootstrapping : bool, defaults to True
             Enables bootstrapping.
@@ -183,22 +183,14 @@ class HyperparameterOptimizationFacade(AbstractFacade):
     @staticmethod
     def get_multi_objective_algorithm(  # type: ignore
         scenario: Scenario,
-        *,
-        objective_weights: list[float] | None = None,
     ) -> MeanAggregationStrategy:
-        """Returns the mean aggregation strategy for the multi-objective algorithm.
+        """Returns the mean aggregation strategy for the multi objective algorithm.
 
         Parameters
         ----------
         scenario : Scenario
-        objective_weights : list[float] | None, defaults to None
-            Weights for averaging the objectives in a weighted manner. Must be of the same length as the number of
-            objectives.
         """
-        return MeanAggregationStrategy(
-            scenario=scenario,
-            objective_weights=objective_weights,
-        )
+        return MeanAggregationStrategy(scenario=scenario)
 
     @staticmethod
     def get_runhistory_encoder(  # type: ignore
