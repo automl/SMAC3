@@ -393,7 +393,7 @@ class AbstractFacade:
     @staticmethod
     @abstractmethod
     def get_model(scenario: Scenario) -> AbstractModel:
-        """Returns the surrogate cost model instance used in the BO loop."""
+        """Create a new, unfitted surrogate cost model for the BO loop."""
         raise NotImplementedError
 
     @staticmethod

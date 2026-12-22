@@ -31,7 +31,7 @@ class HyperparameterOptimizationFacade(AbstractFacade):
         max_depth: int = 2**20,
         bootstrapping: bool = True,
     ) -> RandomForest:
-        """Returns a random forest as surrogate model.
+        """Create a new, unfitted random forest surrogate.
 
         Parameters
         ----------
@@ -47,6 +47,21 @@ class HyperparameterOptimizationFacade(AbstractFacade):
             The maximum depth of a single tree.
         bootstrapping : bool, defaults to True
             Enables bootstrapping.
+
+        Notes
+        -----
+        To inspect the most recent fit after optimization, keep a reference to the
+        model you pass to the facade as ``model=model``. A run that completes its
+        trials before fitting a surrogate leaves that model unfitted.
+
+        Examples
+        --------
+        Given a single-objective ``scenario`` and a ``target_function``::
+
+            model = HyperparameterOptimizationFacade.get_model(scenario)
+            facade = HyperparameterOptimizationFacade(scenario, target_function, model=model)
+            incumbent = facade.optimize()
+            mean, variance = model.predict_marginalized(incumbent.get_array().reshape(1, -1))
         """
         return RandomForest(
             log_y=True,
