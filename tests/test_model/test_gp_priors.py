@@ -260,3 +260,33 @@ def test_grad():
 
         error = scipy.optimize.check_grad(prob, grad, np.array([theta]), epsilon=1e-5)
         assert np.round(error) == 0
+
+
+def test_gamma_gradient_with_loc():
+    # The gradient must be the derivative of the log probability also if the distribution is shifted by loc
+    for loc in (0.5, 1.0):
+        prior = GammaPrior(a=2, scale=1.0, loc=loc, seed=1)
+        wrap_lnprob_ = partial(wrap_lnprob, prior=prior)
+        wrap_gradient_ = partial(wrap_gradient, prior=prior)
+
+        # theta is in log space, only values with exp(theta) > loc are inside the support
+        for theta in np.arange(np.log(loc) + 0.5, 3, 0.1):
+            error = scipy.optimize.check_grad(
+                wrap_lnprob_,
+                wrap_gradient_,
+                np.array([theta]),
+                epsilon=1e-5,
+            )
+            assert pytest.approx(error, abs=1e-3) == 0
+
+
+def test_gamma_sample_from_prior_with_loc():
+    # Samples have to be shifted by loc, otherwise they are drawn from a different distribution
+    # than the one used for the log probability (and may even have zero probability).
+    loc = 3.0
+    prior = GammaPrior(a=2, scale=0.5, loc=loc, seed=1)
+    samples = prior.sample_from_prior(1000)
+
+    assert np.all(np.exp(samples) > loc)
+    assert all(np.isfinite(prior.get_log_probability(sample)) for sample in samples)
+    assert pytest.approx(np.mean(np.exp(samples)), abs=0.1) == loc + 2 * 0.5

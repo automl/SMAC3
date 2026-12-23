@@ -56,7 +56,7 @@ class GammaPrior(AbstractPrior):
         return meta
 
     def _sample_from_prior(self, n_samples: int) -> np.ndarray:
-        return self._rng.gamma(shape=self._a, scale=self._scale, size=n_samples)
+        return self._loc + self._rng.gamma(shape=self._a, scale=self._scale, size=n_samples)
 
     def _get_log_probability(self, theta: float) -> float:
         """Returns the log pdf of theta."""
@@ -69,6 +69,6 @@ class GammaPrior(AbstractPrior):
         """Get gradient as computed by Wolfram Alpha."""
         if np.ndim(theta) == 0:
             # Multiply by theta because of the chain rule...
-            return ((self._a - 1) / theta - (1 / self._scale)) * theta
+            return ((self._a - 1) / (theta - self._loc) - (1 / self._scale)) * theta
         else:
             raise NotImplementedError()
