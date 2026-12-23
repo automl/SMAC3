@@ -51,6 +51,9 @@
   replace them (#1320)
 - Fix crash in `update_incumbents` and `_cut_incumbents` for multi-objective multi-fidelity runs (e.g. ParEGO with Hyperband) when incumbents share no instance-seed-budget keys (#1369)
 - RunHistory._add skipped a budget when it equaled the instance or seed. A budget of 3 with seed=3 was never recorded in the budget list. Overwriting a trial also appended its budget a second time. (#1363)
+- `SurrogateTransformer` computed the mean and standard deviation for `normalize_y` before applying the encoder's
+  transformation, so Gaussian processes were trained on wrongly scaled targets with, e.g., `RunHistoryLogEncoder`
+- `RunHistoryEIPSEncoder` applied the log transformation to the runtimes twice
 
 # 2.4.1
 ## Bugfixes

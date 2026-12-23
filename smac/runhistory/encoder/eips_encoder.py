@@ -94,9 +94,8 @@ class RunHistoryEIPSEncoder(AbstractRunHistoryEncoder):
                 y[row, :y_dim] = self._multi_objective_algorithm(y_)
                 y[row, -1] = time
 
-        y_transformed = self.transform_response_values(values=y)
-
-        return X, y_transformed
+        # The surrogate model applies `transform_response_values` before training
+        return X, y
 
     def transform_response_values(self, values: np.ndarray) -> np.ndarray:
         """Transform function response values. Transform the runtimes by a log transformation
