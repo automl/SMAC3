@@ -106,7 +106,9 @@ def test_transform(runhistory, make_scenario, configspace_small, configs):
     encoder = RunHistoryEIPSEncoder(scenario=scenario, considered_states=[StatusType.SUCCESS])
     encoder.runhistory = runhistory
     X, Y = encoder.transform()
+    assert Y.tolist() == [[1.0, 1.0], [5.0, 4.0]]
     Y = encoder.transform_response_values(Y)
+    np.testing.assert_allclose(Y, [[1.0, np.log(2.0)], [5.0, np.log(5.0)]])
     assert Y.tolist() != Y1.tolist()
     assert ((X <= upper) & (X >= lower)).all()
 

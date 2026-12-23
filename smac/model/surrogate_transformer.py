@@ -65,7 +65,7 @@ class SurrogateTransformer:
     def fit(self, X: np.ndarray, y: np.ndarray) -> "SurrogateTransformer":
         """
         Fits preprocessing steps:
-        - Computes y normalization statistics
+        - Computes y normalization statistics (after applying the optional custom transformation)
         - Fits feature scaler and PCA (if enabled)
 
         Parameters
@@ -88,9 +88,8 @@ class SurrogateTransformer:
                 f"but has {X.shape[1]} in total."
             )
 
-        y = y.reshape(-1)
-
         if self.normalize_y:
+            y = self._apply_y_transform(y)
             self.mean_y_ = np.mean(y)
             self.std_y_ = np.std(y)
             if self.std_y_ == 0:
@@ -197,6 +196,13 @@ class SurrogateTransformer:
 
         return np.hstack([X_cfg, X_inst])
 
+    def _apply_y_transform(self, y: np.ndarray) -> np.ndarray:
+        """Applies the optional custom transformation without modifying `y`."""
+        if self.y_transform is None:
+            return y
+
+        return self.y_transform(y.copy())
+
     def transform_y(self, y: np.ndarray) -> np.ndarray:
         """
         Applies target preprocessing:
@@ -213,8 +219,7 @@ class SurrogateTransformer:
         np.ndarray
             Transformed targets
         """
-        if self.y_transform is not None:
-            y = self.y_transform(y)
+        y = self._apply_y_transform(y)
 
         if self.normalize_y:
             if self.mean_y_ is None or self.std_y_ is None:
