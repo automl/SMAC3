@@ -363,7 +363,7 @@ class SuccessiveHalving(AbstractIntensifier):
             for configs in batch(rh.get_configs(), n_configs):
                 n_rh_configs = len(configs)
 
-                if len(configs) < n_configs:
+                while len(configs) < n_configs:
                     try:
                         config = next(self.config_generator)
                         configs.append(config)

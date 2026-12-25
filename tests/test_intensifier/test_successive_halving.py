@@ -367,6 +367,40 @@ def test_with_filled_runhistory(make_scenario, configspace_small, make_config_se
     assert len(intensifier._tracker[(0, 0)][1][1]) == 3
 
 
+@pytest.mark.parametrize("n_known_configs", [1, 2, 5])
+def test_filled_runhistory_is_filled_up(make_scenario, configspace_small, make_config_selector, n_known_configs):
+    """Tests whether an incomplete batch of configs from the runhistory is filled up with new configs."""
+    scenario: Scenario = make_scenario(configspace_small, use_instances=False, min_budget=1, max_budget=4)
+    runhistory = RunHistory()
+    intensifier = SuccessiveHalving(scenario=scenario, eta=2, n_seeds=1)
+    intensifier.config_selector = make_config_selector(scenario, runhistory, n_initial_configs=1)
+
+    # The selector samples from the same (re-seeded) configspace, so we take configs it does not reach
+    known_configs = configspace_small.sample_configuration(50)[-n_known_configs:]
+    for config in known_configs:
+        runhistory.add(config=config, cost=0.5, seed=8, budget=1.0, status=StatusType.SUCCESS)
+
+    intensifier.runhistory = runhistory
+    gen = iter(intensifier)
+    trial = next(gen)
+
+    # The first stage needs 4 configs, so the last batch has 1 or 2 known configs and the rest has to be sampled
+    assert intensifier._n_configs_in_stage[0] == [4, 2, 1]
+    n_left = n_known_configs % 4
+    last_batch = intensifier._tracker[(0, 0)][-1][1]
+    assert len(last_batch) == 4
+    assert last_batch[:n_left] == known_configs[-n_left:]
+    assert not any(config in known_configs for config in last_batch[n_left:])
+
+    # Evaluate enough trials to complete the batches from the runhistory
+    budgets = []
+    for cost in range(15):
+        budgets.append(trial.budget)
+        runhistory.add(config=trial.config, cost=cost, seed=trial.seed, budget=trial.budget, status=StatusType.SUCCESS)
+        trial = next(gen)
+    assert set(budgets) == {1, 2, 4}
+
+
 def test_promoting(make_scenario, configspace_small, make_config_selector):
     """Tests whether an evaluated batch is promoted correctly."""
     max_budget = 3
