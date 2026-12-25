@@ -88,7 +88,7 @@ class AbstractIntensifier:
         self._tf_instances: list[str | None] = []
         self._tf_budgets: list[float | None] = []
         self._instance_seed_keys: list[InstanceSeedKey] | None = None
-        self._instance_seed_keys_validation: list[InstanceSeedKey] | None = None
+        self._instance_seed_keys_validation: dict[int, list[InstanceSeedKey]] = {}  # validation seed -> keys
 
         # Incumbent variables
         self._incumbents: list[Configuration] = []
@@ -291,7 +291,7 @@ class AbstractIntensifier:
 
         # We cache the instance-seed keys for efficiency and consistency reasons
         if (self._instance_seed_keys is None and not validate) or (
-            self._instance_seed_keys_validation is None and validate
+            seed not in self._instance_seed_keys_validation and validate
         ):
             instance_seed_keys: list[InstanceSeedKey] = []
             if validate:
@@ -349,14 +349,13 @@ class AbstractIntensifier:
             if not validate:
                 self._instance_seed_keys = instance_seed_keys
             else:
-                self._instance_seed_keys_validation = instance_seed_keys
+                self._instance_seed_keys_validation[seed] = instance_seed_keys
 
         if not validate:
             assert self._instance_seed_keys is not None
             instance_seed_keys = self._instance_seed_keys
         else:
-            assert self._instance_seed_keys_validation is not None
-            instance_seed_keys = self._instance_seed_keys_validation
+            instance_seed_keys = self._instance_seed_keys_validation[seed]
 
         return instance_seed_keys.copy()
 

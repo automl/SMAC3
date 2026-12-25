@@ -1,3 +1,4 @@
+import time
 from unittest.mock import patch
 
 import pytest
@@ -167,3 +168,33 @@ def test_tell_with_unknown_seed(rosenbrock):
     # We expect a warning because the trial can not be matched with an unknown seed
     warning.assert_called_once()
     assert f"Passed seed {unknown_seed}" in warning.call_args.args[0]
+
+
+def instance_cost(config, instance, seed=0):
+    """Slow enough that the trials are not finished right after submitting them."""
+    time.sleep(0.2)
+    return float(instance)
+
+
+@pytest.mark.parametrize("n_workers", [1, 2])
+def test_validate_uses_all_trials(rosenbrock, n_workers):
+    instances = [str(i) for i in range(5)]
+    scenario = Scenario(
+        rosenbrock.configspace,
+        n_trials=5,
+        n_workers=n_workers,
+        deterministic=True,
+        instances=instances,
+        instance_features={instance: [int(instance)] for instance in instances},
+    )
+    smac = HyperparameterOptimizationFacade(
+        scenario,
+        instance_cost,
+        intensifier=HyperparameterOptimizationFacade.get_intensifier(scenario, max_config_calls=5),
+        overwrite=True,
+    )
+    config = smac.optimize()
+
+    # The second call must not contain trials of the first one
+    assert smac.validate(config) == 2.0
+    assert smac.validate(config) == 2.0

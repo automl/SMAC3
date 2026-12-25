@@ -648,18 +648,16 @@ class SMBO:
         if seed is None:
             seed = self._scenario.seed
 
-        costs = []
         for trial in self._intensifier.get_trials_of_interest(config, validate=True, seed=seed):
-            kwargs: dict[str, Any] = {}
-            if trial.seed is not None:
-                kwargs["seed"] = trial.seed
-            if trial.budget is not None:
-                kwargs["budget"] = trial.budget
-            if trial.instance is not None:
-                kwargs["instance"] = trial.instance
-
             self._runner.submit_trial(trial_info=trial)
+
         costs = [trial_value.cost for _, trial_value in self._runner.iter_results()]
+
+        # Parallel runners only return the trials which are already finished, so we have to wait for the others
+        while self._runner.is_running():
+            self._runner.wait()
+            costs += [trial_value.cost for _, trial_value in self._runner.iter_results()]
+
         np_costs = np.array(costs)
         return np.mean(np_costs, axis=0)
 

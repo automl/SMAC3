@@ -51,6 +51,9 @@
   replace them (#1320)
 - Fix crash in `update_incumbents` and `_cut_incumbents` for multi-objective multi-fidelity runs (e.g. ParEGO with Hyperband) when incumbents share no instance-seed-budget keys (#1369)
 - RunHistory._add skipped a budget when it equaled the instance or seed. A budget of 3 with seed=3 was never recorded in the budget list. Overwriting a trial also appended its budget a second time. (#1363)
+- `validate()` waits for all trials if multiple workers are used. Before, it averaged only the trials that were already finished and returned the
+  remaining ones in the next call (#1027)
+- `validate()` respects the passed seed in every call and not only in the first one.
 
 # 2.4.1
 ## Bugfixes
