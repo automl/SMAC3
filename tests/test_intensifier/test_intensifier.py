@@ -92,6 +92,11 @@ def test_trials_of_interest(IntensifierClass, make_scenario, configspace_small, 
     assert trials[0].instance == val_trials[0].instance
     assert trials[3].instance == val_trials[3].instance
 
+    # Another validation seed leads to other seeds, the same one to the same trials
+    other_val_trials = intensifier.get_trials_of_interest(None, validate=True, seed=9999)
+    assert other_val_trials[0].seed != val_trials[0].seed
+    assert intensifier.get_trials_of_interest(None, validate=True, seed=8888) == val_trials
+
 
 def test_next_trials(IntensifierClass, make_scenario, configspace_small, make_config_selector):
     """Tests whether the next trials are as expected."""
