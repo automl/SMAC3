@@ -51,6 +51,8 @@
   replace them (#1320)
 - Fix crash in `update_incumbents` and `_cut_incumbents` for multi-objective multi-fidelity runs (e.g. ParEGO with Hyperband) when incumbents share no instance-seed-budget keys (#1369)
 - RunHistory._add skipped a budget when it equaled the instance or seed. A budget of 3 with seed=3 was never recorded in the budget list. Overwriting a trial also appended its budget a second time. (#1363)
+- Successive Halving and Hyperband fill up incomplete batches of configurations from the runhistory (e.g. added via `tell()`). Only one configuration
+  was added before, which crashed the optimization if fewer configurations were left than needed for the second stage.
 
 # 2.4.1
 ## Bugfixes
