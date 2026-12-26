@@ -184,6 +184,17 @@ def test_predict_cost_identity_with_no_log_encoder(scenario, configspace):
 # Tests: HandCraftedCostModel bypass
 # ---------------------------------------------------------------------------
 
+def test_predict_cost_preserves_hand_crafted_costs(scenario: Scenario, configspace: ConfigurationSpace) -> None:
+    """Formula predictions are already in cost units, even with the default log encoder."""
+    cost_model = HandCraftedCostModel(scenario=scenario, cost_formula=lambda cfg: 500.0 * cfg["x"])
+    cb = CostSurrogateCallback(cost_model=cost_model, scenario=scenario)
+    configs = [Configuration(configspace, {"x": x, "y": 0.0}) for x in (0.0, 1.0, 2.0)]
+
+    costs, _ = cb.predict_cost(np.array([config.get_array() for config in configs]))
+
+    np.testing.assert_allclose(costs, [[1e-9], [500.0], [1000.0]])
+
+
 def test_hand_crafted_model_skips_retraining(scenario, configspace):
     """on_tell_end should not retrain a HandCraftedCostModel (it's formula-based)."""
     call_count = 0

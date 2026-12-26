@@ -69,9 +69,8 @@ class CostSurrogateCallback(Callback):
     def predict_cost(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
         """Predict evaluation costs in the original (non-transformed) scale.
 
-        The model predicts in the encoder's transformed space (e.g. log-space).
-        This method applies the inverse transform so that callers receive
-        predictions in the original cost scale.
+        Learned models trained on log costs need an inverse transform.
+        Hand-crafted formulas already return costs in the original units.
 
         Parameters
         ----------
@@ -88,10 +87,9 @@ class CostSurrogateCallback(Callback):
         """
         mean, var = self._cost_model.predict(X)
 
-        # Undo the encoder's response transform.
-        # For RunHistoryLogEncoder this means exp(); for the identity
-        # encoder (RunHistoryEncoder) this is a no-op.
-        if isinstance(self._cost_encoder, RunHistoryLogEncoder):
+        if isinstance(self._cost_encoder, RunHistoryLogEncoder) and not isinstance(
+            self._cost_model, HandCraftedCostModel
+        ):
             mean = np.exp(mean)
 
         mean = np.maximum(mean, 1e-9)
