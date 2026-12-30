@@ -207,7 +207,8 @@ def test_gp_on_sklearn_data():
     model = get_gp(X.shape[1], seed, noise=1e-10, normalize_y=True)
     cv = sklearn.model_selection.KFold(shuffle=True, random_state=rs, n_splits=2)
 
-    maes = [61.519081699417356, 68.93415994607211]
+    # Seeded reference with independent noise draws for each MCMC walker.
+    maes = [62.04532535111733, 68.66962258625729]
 
     for i, (train_split, test_split) in enumerate(cv.split(X, y)):
         X_train = X[train_split]
