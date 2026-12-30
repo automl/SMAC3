@@ -38,7 +38,7 @@ class HorseshoePrior(AbstractPrior):
     def _sample_from_prior(self, n_samples: int) -> np.ndarray:
         # This is copied from RoBO - scale is most likely the tau parameter
         lamda = np.abs(self._rng.standard_cauchy(size=n_samples))
-        p0 = np.abs(self._rng.randn() * lamda * self._scale)
+        p0 = np.abs(self._rng.randn(n_samples) * lamda * self._scale)
         return p0
 
     def _get_log_probability(self, theta: float) -> float:

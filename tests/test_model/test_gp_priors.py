@@ -96,12 +96,15 @@ def test_lnprob_and_grad_scalar():
     assert np.isinf(prior._get_gradient(0))
 
 
-def test_sample_from_prior():
-    prior = HorseshoePrior(scale=1, seed=1)
-    samples = prior.sample_from_prior(10)
+@pytest.mark.parametrize("n_samples", [1, 10])
+def test_horseshoe_sample_from_prior(n_samples):
+    """Each local scale should be paired with its own standard normal draw."""
+    prior = HorseshoePrior(scale=0.1, seed=1)
+    rng = np.random.RandomState(1)
+    local_scales = np.abs(rng.standard_cauchy(size=n_samples))
+    expected = np.log(np.abs(rng.standard_normal(size=n_samples)) * local_scales * 0.1)
 
-    # Test that the rng is set
-    assert pytest.approx(samples[0]) == 1.0723988839129437
+    np.testing.assert_allclose(prior.sample_from_prior(n_samples), expected)
 
 
 def test_sample_from_prior_shapes():
